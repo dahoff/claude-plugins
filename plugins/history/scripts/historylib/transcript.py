@@ -64,7 +64,6 @@ def parse(path, offset: int = 0) -> Transcript:
             continue
         if kind not in ("user", "assistant"):
             continue
-        t.session_id = e.get("sessionId") or t.session_id
         t.entrypoint = t.entrypoint or e.get("entrypoint", "")
         ts = e.get("timestamp", "")
         if ts:

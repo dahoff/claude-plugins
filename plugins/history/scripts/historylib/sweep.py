@@ -1,0 +1,162 @@
+"""Find transcripts that need summarizing, summarize them, and run the hooks."""
+
+import fcntl
+import os
+import subprocess
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from . import config, db
+from . import transcript as tr
+from .summarize import MODEL, SummarizeError, summarize
+
+HISTORY_PY = Path(__file__).resolve().parent.parent / "history.py"
+LOG_MAX_BYTES = 1_000_000
+
+
+def log(msg: str):
+    try:
+        path = config.log_path()
+        if path.exists() and path.stat().st_size > LOG_MAX_BYTES:
+            lines = path.read_text(errors="replace").splitlines()[-1000:]
+            path.write_text("\n".join(lines) + "\n")
+        with open(path, "a") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+    except OSError:
+        pass
+
+
+def _eligible(row, size, mtime, now, backfill) -> bool:
+    ready = backfill or (row is not None and row["ended_cleanly"]) \
+        or now - mtime >= config.IDLE_SECONDS
+    if not ready:
+        return False
+    if row is None or row["status"] is None:
+        return True
+    if row["status"] == "failed" and size == row["processed_size"]:
+        return row["attempts"] < config.MAX_ATTEMPTS
+    return size != row["processed_size"]
+
+
+def candidates(conn, now: float, backfill: bool) -> list:
+    root = config.projects_root()
+    files = []
+    for p in root.glob("*/*.jsonl"):
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        if _eligible(db.get_session(conn, p.stem), st.st_size, st.st_mtime, now, backfill):
+            files.append((st.st_mtime, p))
+    return [p for _, p in sorted(files)]
+
+
+def _previous(conn, sid) -> dict:
+    row = db.get_session(conn, sid)
+    decisions = conn.execute("select decision, rationale from decisions where session_id = ?",
+                             (sid,)).fetchall()
+    followups = conn.execute(
+        "select text, project from followups where session_id = ? and status = 'open'",
+        (sid,)).fetchall()
+    return {"title": row["title"], "body": row["body"], "outcome": row["outcome"],
+            "decisions": [dict(d) for d in decisions], "followups": [dict(f) for f in followups]}
+
+
+def process(conn, path: Path) -> str:
+    full = tr.parse(path)
+    sid = full.session_id
+    if full.entrypoint != "cli" or tr.is_trivial(full):
+        db.record_status(conn, sid, str(path), "skipped", full.size)
+        return "skipped"
+    row = db.get_session(conn, sid)
+    work, previous = full, None
+    if row is not None and row["status"] == "summarized" and 0 < row["processed_size"] < full.size:
+        work = tr.parse(path, offset=row["processed_size"])
+        if work.messages:
+            # Keep the full session's metadata; send only the new messages.
+            work.cwds, work.commits, work.ai_title = full.cwds, full.commits, full.ai_title
+            work.started_at, work.branch = full.started_at, full.branch
+            previous = _previous(conn, sid)
+        else:
+            work = full
+    try:
+        summary = summarize(work, db.open_followups(conn, tr.project_candidates(full)), previous)
+    except SummarizeError as e:
+        db.record_status(conn, sid, str(path), "failed", full.size, error=str(e))
+        log(f"failed {sid}: {e}")
+        return "failed"
+    meta = {"session_id": sid, "transcript_path": str(path), "started_at": full.started_at,
+            "ended_at": full.ended_at, "start_dir": full.cwds[0] if full.cwds else None,
+            "branch": full.branch, "commits": full.commits}
+    db.save_summary(conn, meta, summary, size=full.size, model=MODEL)
+    log(f"summarized {sid}: {summary['title']}")
+    return "summarized"
+
+
+def sweep(limit=config.SWEEP_LIMIT, backfill: bool = False, verbose: bool = False) -> int:
+    lock = open(config.lock_path(), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return 0
+    try:
+        conn = db.connect()
+        todo = candidates(conn, time.time(), backfill)
+        if limit is not None:
+            todo = todo[:limit]
+        done = 0
+        for i, path in enumerate(todo, 1):
+            try:
+                status = process(conn, path)
+            except Exception as e:  # one bad transcript must not stop the sweep
+                log(f"error {path}: {e}\n{traceback.format_exc()}")
+                db.record_status(conn, path.stem, str(path), "failed",
+                                 path.stat().st_size, error=repr(e))
+                status = "failed"
+            done += 1
+            if verbose:
+                print(f"[{i}/{len(todo)}] {status:10} {path.stem}", flush=True)
+        return done
+    finally:
+        lock.close()
+
+
+def _refresh_bin_link():
+    link = config.bin_link()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink() and os.readlink(link) == str(HISTORY_PY):
+        return
+    tmp = link.with_name(link.name + ".tmp")
+    if tmp.is_symlink() or tmp.exists():
+        tmp.unlink()
+    tmp.symlink_to(HISTORY_PY)
+    os.replace(tmp, link)
+
+
+def _spawn_sweep():
+    subprocess.Popen([sys.executable, str(HISTORY_PY), "sweep"], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, cwd=config.data_dir())
+
+
+def hook(event: str, payload: dict, spawn: bool = True):
+    if config.is_summarizer():
+        return
+    try:
+        sid = payload.get("session_id") if isinstance(payload, dict) else None
+        if event == "SessionEnd" and sid:
+            db.mark_ended(db.connect(), sid, payload.get("transcript_path"))
+        elif event == "SessionStart":
+            if sid and payload.get("source") == "resume":
+                db.clear_ended(db.connect(), sid)
+            _refresh_bin_link()
+    except Exception as e:
+        log(f"hook {event} error: {e!r}")
+    if spawn:
+        try:
+            _spawn_sweep()
+        except Exception as e:
+            log(f"spawn error: {e!r}")

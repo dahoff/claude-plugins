@@ -14,7 +14,7 @@ class TranscriptTest(TempEnvCase):
     def test_parse_extracts_messages_and_commits(self):
         p = fx.write(self.path(), fx.interactive())
         t = tr.parse(p)
-        self.assertEqual(t.session_id, fx.SID)
+        self.assertEqual(t.session_id, "s")  # the file name is the session id
         self.assertEqual(t.entrypoint, "cli")
         self.assertEqual(t.ai_title, "Fix login redirect loop")
         self.assertEqual(t.started_at, "2026-11-01T10:00:00Z")
