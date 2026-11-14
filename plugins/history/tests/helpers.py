@@ -11,6 +11,8 @@ SCRIPTS = HERE.parent / "scripts"
 FIXTURES = HERE / "fixtures"
 FAKE_CLAUDE = HERE / "fake_claude.py"
 
+os.environ["CLAUDE_HISTORY_RETRY_DELAY"] = "0"  # before historylib is imported
+
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
@@ -28,7 +30,7 @@ class TempEnvCase(unittest.TestCase):
             "CLAUDE_HISTORY_DIR", "CLAUDE_HISTORY_PROJECTS",
             "CLAUDE_HISTORY_CLAUDE_CMD", "CLAUDE_HISTORY_SUMMARIZER",
             "FAKE_CLAUDE_MODE", "FAKE_CLAUDE_ARGV", "FAKE_CLAUDE_STDIN",
-            "FAKE_CLAUDE_APPEND")}
+            "FAKE_CLAUDE_APPEND", "FAKE_CLAUDE_COUNTER")}
         os.environ["CLAUDE_HISTORY_DIR"] = str(self.data_dir)
         os.environ["CLAUDE_HISTORY_PROJECTS"] = str(self.projects)
         os.environ["CLAUDE_HISTORY_CLAUDE_CMD"] = f"{sys.executable} {FAKE_CLAUDE}"

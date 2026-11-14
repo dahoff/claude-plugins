@@ -3,11 +3,14 @@
 import json
 import os
 import subprocess
+import time
 
 from . import config
 from .transcript import Transcript, condense, project_candidates
 
 MODEL = "haiku"
+# Pause before the single retry of a failed call (transient API errors, schema-check flakes).
+RETRY_DELAY = float(os.environ.get("CLAUDE_HISTORY_RETRY_DELAY", "10"))
 
 
 class SummarizeError(Exception):
@@ -17,8 +20,9 @@ class SummarizeError(Exception):
 SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["title", "body", "outcome", "projects", "categories", "decisions",
-                 "followups", "resolved_followups"],
+    # Only the core fields are required; normalize() defaults the lists. Fewer required
+    # fields means fewer structured-output validation failures on Haiku's side.
+    "required": ["title", "body", "outcome", "categories"],
     "properties": {
         "title": {"type": "string", "description": "Terse one-line title, at most 80 characters"},
         "body": {"type": "string", "description": "2-5 sentences: what was discussed or done"},
@@ -89,7 +93,7 @@ def build_prompt(t: Transcript, candidates, open_followups, previous=None) -> st
     return "\n\n".join(parts)
 
 
-def run_claude(prompt: str, timeout: int = 300) -> dict:
+def _call_once(prompt: str, timeout: int) -> dict:
     cmd = config.claude_cmd() + [
         "-p", "--model", MODEL, "--no-session-persistence",
         "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
@@ -102,16 +106,33 @@ def run_claude(prompt: str, timeout: int = 300) -> dict:
                               timeout=timeout, cwd=config.data_dir(), env=env)
     except (OSError, subprocess.SubprocessError) as e:
         raise SummarizeError(f"claude call failed: {e}") from e
-    if proc.returncode != 0:
-        raise SummarizeError(f"claude exited {proc.returncode}: {proc.stderr.strip()[:300]}")
     try:
         data = json.loads(proc.stdout)
-    except ValueError as e:
-        raise SummarizeError(f"unparseable claude output: {proc.stdout[:300]}") from e
+    except ValueError:
+        data = None
+    if proc.returncode != 0:
+        if proc.stderr.strip():
+            detail = proc.stderr.strip()
+        elif isinstance(data, dict):
+            detail = str(data.get("result"))
+        else:
+            detail = proc.stdout.strip()[-300:]
+        raise SummarizeError(f"claude exited {proc.returncode}: {detail[:300]}")
+    if not isinstance(data, dict):
+        raise SummarizeError(f"unparseable claude output: {proc.stdout[:300]}")
     out = data.get("structured_output")
     if data.get("is_error") or not isinstance(out, dict):
         raise SummarizeError(f"claude returned no structured output: {str(data.get('result'))[:300]}")
     return out
+
+
+def run_claude(prompt: str, timeout: int = 300) -> dict:
+    """Call the summarizer, retrying once after RETRY_DELAY seconds on failure."""
+    try:
+        return _call_once(prompt, timeout)
+    except SummarizeError:
+        time.sleep(RETRY_DELAY)
+        return _call_once(prompt, timeout)
 
 
 def normalize(summary: dict, candidates, open_ids) -> dict:

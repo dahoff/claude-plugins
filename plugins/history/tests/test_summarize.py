@@ -53,3 +53,36 @@ class SummarizeTest(TempEnvCase):
         self.assertIn("USER: Please fix the login redirect loop", prompt)
         self.assertIn("app", prompt)
         self.assertNotIn("Earlier title XYZ", summarize.build_prompt(t, ["app"], [], previous=None))
+
+
+class SummarizeRobustnessTest(TempEnvCase):
+    def setUp(self):
+        super().setUp()
+        self._delay = summarize.RETRY_DELAY
+        summarize.RETRY_DELAY = 0
+
+    def tearDown(self):
+        summarize.RETRY_DELAY = self._delay
+        super().tearDown()
+
+    def test_error_message_uses_stdout_when_stderr_empty(self):
+        os.environ["FAKE_CLAUDE_MODE"] = "error_stdout"
+        with self.assertRaises(summarize.SummarizeError) as cm:
+            summarize.run_claude("hello")
+        self.assertIn("529 overloaded", str(cm.exception))
+
+    def test_transient_failure_retried_once(self):
+        os.environ["FAKE_CLAUDE_MODE"] = "flaky"
+        os.environ["FAKE_CLAUDE_COUNTER"] = str(self.tmp / "count")
+        self.assertEqual(summarize.run_claude("hello")["title"], "Fix login redirect loop")
+        self.assertEqual((self.tmp / "count").read_text(), "2")
+
+    def test_minimal_output_accepted_with_defaults(self):
+        os.environ["FAKE_CLAUDE_MODE"] = "minimal"
+        t = tr.parse(fx.write(self.projects / "-p" / "s.jsonl", fx.interactive()))
+        out = summarize.summarize(t, open_followups=[])
+        self.assertEqual((out["projects"], out["decisions"], out["followups"]), ([], [], []))
+
+    def test_schema_requires_only_core_fields(self):
+        self.assertEqual(sorted(summarize.SCHEMA["required"]),
+                         ["body", "categories", "outcome", "title"])
