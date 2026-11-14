@@ -1,0 +1,160 @@
+"""Parse Claude Code JSONL transcripts and condense them for the summarizer."""
+
+import json
+import os
+import re
+import subprocess
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+from . import config
+
+COMMIT_RE = re.compile(r"^\[(\S+) ([0-9a-f]{7,40})\] (.+)$", re.MULTILINE)
+NOISE_PREFIXES = ("<system-reminder>", "<local-command", "<command-", "Caveat:")
+WORKTREE_RE = re.compile(r"/(\.worktrees|\.claude/worktrees)/[^/]+/?$")
+
+
+@dataclass
+class Transcript:
+    session_id: str
+    path: str
+    entrypoint: str = ""
+    started_at: str = ""
+    ended_at: str = ""
+    cwds: list = field(default_factory=list)
+    branch: str = ""
+    ai_title: str = ""
+    messages: list = field(default_factory=list)
+    commits: list = field(default_factory=list)
+    size: int = 0
+
+
+def _text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text", "") for b in content
+                         if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
+def parse(path, offset: int = 0) -> Transcript:
+    path = Path(path)
+    size = path.stat().st_size
+    t = Transcript(session_id=path.stem, path=str(path), size=size)
+    commit_tools = {}
+    seen_shas = set()
+    with open(path, "rb") as f:
+        f.seek(offset)
+        data = f.read(size - offset)
+    for raw in data.splitlines():
+        try:
+            e = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if not isinstance(e, dict) or e.get("isSidechain"):
+            continue
+        kind = e.get("type")
+        if kind == "ai-title":
+            t.ai_title = e.get("aiTitle") or t.ai_title
+            continue
+        if kind not in ("user", "assistant"):
+            continue
+        t.session_id = e.get("sessionId") or t.session_id
+        t.entrypoint = t.entrypoint or e.get("entrypoint", "")
+        ts = e.get("timestamp", "")
+        if ts:
+            t.started_at = t.started_at or ts
+            t.ended_at = ts
+        cwd = e.get("cwd")
+        if cwd and cwd not in t.cwds:
+            t.cwds.append(cwd)
+        t.branch = t.branch or e.get("gitBranch", "")
+        content = (e.get("message") or {}).get("content")
+        if kind == "assistant":
+            if isinstance(content, list):
+                for b in content:
+                    if not isinstance(b, dict):
+                        continue
+                    if b.get("type") == "tool_use":
+                        cmd = (b.get("input") or {}).get("command", "")
+                        if isinstance(cmd, str) and "git" in cmd and "commit" in cmd:
+                            commit_tools[b.get("id")] = cwd
+            text = _text_of(content).strip()
+            if text:
+                t.messages.append(("assistant", text))
+            continue
+        # user entry
+        if isinstance(content, list):
+            for b in content:
+                if isinstance(b, dict) and b.get("type") == "tool_result" \
+                        and b.get("tool_use_id") in commit_tools:
+                    out = _text_of(b.get("content"))
+                    for _branch, sha, subject in COMMIT_RE.findall(out):
+                        if sha not in seen_shas:
+                            seen_shas.add(sha)
+                            repo = project_name(commit_tools[b["tool_use_id"]] or cwd or "")
+                            t.commits.append({"repo": repo, "sha": sha, "subject": subject.strip()})
+        if e.get("isMeta"):
+            continue
+        text = _text_of(content).strip()
+        if text and not text.startswith(NOISE_PREFIXES):
+            t.messages.append(("user", text))
+    return t
+
+
+def substantive_user_count(t: Transcript) -> int:
+    return sum(1 for r, m in t.messages if r == "user" and len("".join(m.split())) >= 15)
+
+
+def is_trivial(t: Transcript) -> bool:
+    return substantive_user_count(t) < 2 and not t.commits
+
+
+def condense(t: Transcript, cap: int = config.INPUT_CAP) -> str:
+    text = "\n".join(f"{'USER' if r == 'user' else 'CLAUDE'}: {m}" for r, m in t.messages)
+    if len(text) <= cap:
+        return text
+    head = int(cap * 0.4)
+    tail = cap - head
+    omitted = len(text) - head - tail
+    return f"{text[:head]}\n[… {omitted} characters omitted …]\n{text[-tail:]}"
+
+
+@lru_cache(maxsize=None)
+def project_name(path: str):
+    if not path:
+        return None
+    p = os.path.normpath(path)
+    home = os.path.normpath(str(Path.home()))
+    if p in ("/", home) or p == "/tmp" or p.startswith(("/tmp/", "/var/tmp/")):
+        return None
+    if os.path.isdir(p):
+        try:
+            out = subprocess.run(
+                ["git", "-C", p, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                capture_output=True, text=True, timeout=5)
+            if out.returncode == 0:
+                common = out.stdout.strip()
+                if os.path.basename(common) == ".git":
+                    return os.path.basename(os.path.dirname(common))
+                top = subprocess.run(["git", "-C", p, "rev-parse", "--show-toplevel"],
+                                     capture_output=True, text=True, timeout=5)
+                if top.returncode == 0 and top.stdout.strip():
+                    return os.path.basename(top.stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            pass
+    stripped = WORKTREE_RE.sub("", p)
+    name = os.path.basename(stripped)
+    if not name or os.path.normpath(stripped) == home:
+        return None
+    return name
+
+
+def project_candidates(t: Transcript) -> list:
+    out = []
+    for name in [project_name(c) for c in t.cwds] + [c["repo"] for c in t.commits]:
+        if name and name not in out:
+            out.append(name)
+    return out
