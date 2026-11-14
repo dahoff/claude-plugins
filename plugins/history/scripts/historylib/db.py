@@ -173,6 +173,15 @@ def set_backfill_complete(conn):
         conn.execute("insert or replace into meta values ('backfill_complete', ?)", (now_iso(),))
 
 
+def reset_for_resummary(conn) -> int:
+    """Make every processed session due for a full re-summary. Existing records stay
+    searchable until each one is replaced."""
+    with conn:
+        cur = conn.execute("update sessions set seen_size = -1, processed_size = 0, attempts = 0, "
+                           "error = null where status is not null")
+    return cur.rowcount
+
+
 def set_processed(conn, sid, size):
     """Advance the processed offset without re-summarizing (growth with no new messages)."""
     with conn:

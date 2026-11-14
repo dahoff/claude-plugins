@@ -24,7 +24,7 @@ To also force sessions that aren't idle yet, run `~/.claude/history/bin/cc-histo
 
 - Ask Claude: "find the session where we set up X" (the `history-search` skill).
 - `/history-report last month` writes a report grouped by category and project.
-- CLI (`cc-history`): `search`, `show <id>`, `report`, `followups`, `followups close <id>`, `stats`, `sweep`.
+- CLI (`cc-history`): `search`, `show <id>`, `report`, `followups`, `followups close <id>`, `stats`, `sweep`, `resummarize` (re-run every summary after summarizer changes; transcripts Claude Code has already deleted keep their old record).
 - Browse, search and export in a browser: `datasette ~/.claude/history/history.db`.
 
 Put `~/.claude/history/bin` on your `PATH` to run `cc-history` directly.

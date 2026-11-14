@@ -142,6 +142,14 @@ def cmd_stats(args):
     return 0
 
 
+def cmd_resummarize(args):
+    n = db.reset_for_resummary(db.connect())
+    print(f"re-summarizing {n} session(s) from scratch")
+    done = sweep.sweep(limit=None, verbose=True, wait=True)
+    print(f"processed {done} transcript(s)")
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="cc-history", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -189,6 +197,10 @@ def build_parser():
 
     st = sub.add_parser("stats", help="count sessions by status")
     st.set_defaults(func=cmd_stats)
+
+    rs = sub.add_parser("resummarize",
+                        help="re-run every summary from scratch (after summarizer changes)")
+    rs.set_defaults(func=cmd_resummarize)
     return p
 
 

@@ -14,7 +14,10 @@ COMMIT_RE = re.compile(r"^\[(\S+) ([0-9a-f]{7,40})\] (.+)$", re.MULTILINE)
 ONELINE_RE = re.compile(r"^([0-9a-f]{7,40}) (.+)$", re.MULTILINE)
 # Absolute directory a commit command runs in: `cd /x && …` or `git -C /x …`.
 CMD_DIR_RE = re.compile(r"(?:\bcd\s+|\bgit\s+-C\s+)[\"']?(/[^\s\"'&;|]+)")
-NOISE_PREFIXES = ("<system-reminder>", "<local-command", "<command-", "Caveat:")
+NOISE_PREFIXES = ("<system-reminder>", "<local-command", "<command-", "Caveat:",
+                  "[Request interrupted", "<bash-stdout>", "<bash-stderr>", "<bash-input>")
+INJECTED_PREFIXES = ("<task-notification", "<agent-message")
+LABELS = {"user": "USER", "assistant": "CLAUDE", "agent": "AGENT REPORT"}
 WORKTREE_RE = re.compile(r"/(\.worktrees|\.claude/worktrees)/[^/]+/?$")
 
 
@@ -116,8 +119,16 @@ def parse(path, offset: int = 0, end: int = None) -> Transcript:
             continue
         text = _text_of(content).strip()
         if text and not text.startswith(NOISE_PREFIXES):
-            t.messages.append(("user", text))
+            t.messages.append(("agent" if _is_injected(e, text) else "user", text))
     return t
+
+
+def _is_injected(entry: dict, text: str) -> bool:
+    """A 'user' entry the harness injected (subagent report, task notification), not typed."""
+    kind = (entry.get("origin") or {}).get("kind")
+    return (entry.get("promptSource") == "system"
+            or (kind is not None and kind != "human")
+            or text.startswith(INJECTED_PREFIXES))
 
 
 def substantive_user_count(t: Transcript) -> int:
@@ -129,7 +140,7 @@ def is_trivial(t: Transcript) -> bool:
 
 
 def condense(t: Transcript, cap: int = config.INPUT_CAP) -> str:
-    text = "\n".join(f"{'USER' if r == 'user' else 'CLAUDE'}: {m}" for r, m in t.messages)
+    text = "\n".join(f"{LABELS.get(r, 'CLAUDE')}: {m}" for r, m in t.messages)
     if len(text) <= cap:
         return text
     head = int(cap * 0.4)

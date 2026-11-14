@@ -45,6 +45,12 @@ SCHEMA = {
 SYSTEM_PROMPT = """You write terse records of Claude Code sessions (a user working with an AI coding \
 assistant) so the user can find them later by keyword search and build reports of their work.
 
+The conversation has three kinds of lines: USER (the user's own words), CLAUDE (the assistant's \
+replies) and AGENT REPORT (reports from helper agents, such as implementers and reviewers, that the \
+assistant ran). Agent reports tell you what work got done, but they are not the user speaking: \
+take decisions and follow-ups only from USER and CLAUDE lines, and never turn an agent's minor \
+notes or nits into follow-ups.
+
 Rules:
 - title: at most 80 characters. Name the concrete subject(s), e.g. "Add SQLite FTS search to history \
 plugin; fix hook timeout". No filler words like "Session about" or "Discussion of".
@@ -58,8 +64,10 @@ was clearly worked on. May be empty.
 - categories: 1-3 from the allowed list.
 - decisions: only real choices that were made, each with its reason. Empty if none.
 - followups: at most 3, only significant work explicitly left open that the user would want to \
-pick up later (not review nits, optional polish or reminders already covered by a plan). Each gets \
-one project from your projects list, or null. Empty if none.
+pick up later (not review nits, optional polish or reminders already covered by a plan). Write \
+each as one short, plain sentence the user would understand weeks later at a glance: say what is \
+left to do and why it matters, without file paths, line numbers, test names or code identifiers. \
+Each gets one project from your projects list, or null. Empty if none.
 - resolved_followups: ids of the provided open follow-ups that this session finished, or made \
 obsolete, for example by doing part of the work and leaving a narrower follow-up for the rest. When \
 continuing a multi-step plan, the earlier "continue the plan" follow-ups are obsolete.
