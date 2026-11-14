@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""history: summarize Claude Code sessions into a searchable SQLite database."""
+"""cc-history: summarize Claude Code sessions into a searchable SQLite database."""
 
 import argparse
 import json
 import os
 import sys
+import time
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -129,13 +130,20 @@ def cmd_followups(args):
 
 
 def cmd_stats(args):
-    for r in db.stats(db.connect()):
-        print(f"{r['status']}: {r['n']}")
+    conn = db.connect()
+    for r in db.stats(conn):
+        if r["status"] != "pending":  # rows only marked "ended" are counted as waiting below
+            print(f"{r['status']}: {r['n']}")
+    now = time.time()
+    waiting = len(sweep.candidates(conn, now, backfill=True))
+    due = len(sweep.candidates(conn, now, backfill=False))
+    note = f" ({waiting - due} still active, indexed after 2h idle)" if waiting > due else ""
+    print(f"waiting to be indexed: {waiting}{note}")
     return 0
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="history", description=__doc__)
+    p = argparse.ArgumentParser(prog="cc-history", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     h = sub.add_parser("hook", help="run from a Claude Code hook (reads JSON on stdin)")

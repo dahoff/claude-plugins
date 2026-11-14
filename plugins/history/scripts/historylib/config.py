@@ -42,8 +42,11 @@ def log_path() -> Path:
     return data_dir() / "history.log"
 
 
+OLD_BIN_NAMES = ["history"]  # earlier link names, removed by the hook
+
+
 def bin_link() -> Path:
-    return data_dir() / "bin" / "history"
+    return data_dir() / "bin" / "cc-history"
 
 
 def projects_root() -> Path:

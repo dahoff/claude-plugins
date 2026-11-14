@@ -152,6 +152,10 @@ def sweep(limit=config.SWEEP_LIMIT, backfill: bool = False, verbose: bool = Fals
 def _refresh_bin_link():
     link = config.bin_link()
     link.parent.mkdir(parents=True, exist_ok=True)
+    for name in config.OLD_BIN_NAMES:
+        old = link.parent / name
+        if old.is_symlink():
+            old.unlink()
     if link.is_symlink() and os.readlink(link) == str(HISTORY_PY):
         return
     tmp = link.with_name(link.name + ".tmp")

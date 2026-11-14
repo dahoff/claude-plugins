@@ -84,3 +84,11 @@ class QueryTest(TempEnvCase):
 
     def test_stats(self):
         self.assertIn("summarized: 2", self.cli("stats"))
+
+    def test_stats_counts_transcripts_not_yet_indexed(self):
+        import fixtures as fx
+        for name in ("new1", "new2"):
+            fx.write(self.projects / "-p" / f"{name}.jsonl", fx.interactive())
+        out = self.cli("stats")
+        self.assertIn("waiting to be indexed: 2", out)
+        self.assertNotIn("pending", out)

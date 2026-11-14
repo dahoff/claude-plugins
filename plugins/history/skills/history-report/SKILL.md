@@ -9,17 +9,17 @@ disable-model-invocation: true
 
 Write a readable report of the user's Claude Code sessions for a period. Optional argument: a period (default: the last 7 days) and a project.
 
-The CLI is `~/.claude/history/bin/history`. If it doesn't exist, tell the user to start a new session so the plugin's hook installs it, then stop.
+The CLI is `~/.claude/history/bin/cc-history`. If it doesn't exist, tell the user to start a new session so the plugin's hook installs it, then stop.
 
 ## 1. Get the data
 
 Turn the period into local dates (`date +%F` for today). Then:
 
 ```bash
-~/.claude/history/bin/history report --since YYYY-MM-DD [--until YYYY-MM-DD] [--project NAME] --format json
+~/.claude/history/bin/cc-history report --since YYYY-MM-DD [--until YYYY-MM-DD] [--project NAME] --format json
 ```
 
-If nothing comes back, run `~/.claude/history/bin/history stats`. Pending sessions mean summaries haven't caught up: suggest `~/.claude/history/bin/history sweep --backfill`.
+If nothing comes back, run `~/.claude/history/bin/cc-history stats`. Pending sessions mean summaries haven't caught up: suggest `~/.claude/history/bin/cc-history sweep --backfill`.
 
 ## 2. Write the report
 

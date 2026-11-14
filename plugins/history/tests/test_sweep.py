@@ -187,6 +187,15 @@ class SweepTest(TempEnvCase):
         self.assertTrue(config.bin_link().is_symlink())
         self.assertTrue(os.access(config.bin_link(), os.X_OK))
 
+    def test_hook_installs_cc_history_and_removes_old_link(self):
+        old = config.data_dir() / "bin" / "history"
+        old.parent.mkdir(parents=True)
+        old.symlink_to("/nonexistent/history.py")
+        sweep.hook("SessionStart", {"session_id": "x", "source": "startup"}, spawn=False)
+        self.assertEqual(config.bin_link().name, "cc-history")
+        self.assertTrue(config.bin_link().is_symlink())
+        self.assertFalse(old.is_symlink())
+
     def test_hook_cli_silent_and_zero_on_bad_input(self):
         env = dict(os.environ, CLAUDE_HISTORY_SUMMARIZER="")
         proc = subprocess.run([sys.executable, str(SCRIPTS / "history.py"), "hook", "SessionStart"],

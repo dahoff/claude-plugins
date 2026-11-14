@@ -14,9 +14,9 @@ A searchable history of your Claude Code sessions. Each interactive session is s
 /plugin install history@dahoff
 ```
 
-Start a new session. Its start hook installs the CLI at `~/.claude/history/bin/history` and begins indexing your existing transcripts in the background. The first sweep has no cap and covers every transcript idle for 2 hours or more. It resumes at the next session start if it's interrupted. After that, background sweeps handle at most 10 transcripts each. Check progress with `~/.claude/history/bin/history stats`.
+Start a new session. Its start hook installs the CLI at `~/.claude/history/bin/cc-history` and begins indexing your existing transcripts in the background. The first sweep has no cap and covers every transcript idle for 2 hours or more. It resumes at the next session start if it's interrupted. After that, background sweeps handle at most 10 transcripts each. Check progress with `~/.claude/history/bin/cc-history stats`.
 
-To also force sessions that aren't idle yet, run `~/.claude/history/bin/history sweep --backfill`. A manual sweep waits for any running sweep to finish first.
+To also force sessions that aren't idle yet, run `~/.claude/history/bin/cc-history sweep --backfill`. A manual sweep waits for any running sweep to finish first.
 
 **Keep your transcripts.** Claude Code deletes transcripts older than `cleanupPeriodDays` (default 30). Set it high in `~/.claude/settings.json`, e.g. `"cleanupPeriodDays": 36500`. Don't set it to 0, which disables transcripts.
 
@@ -24,12 +24,14 @@ To also force sessions that aren't idle yet, run `~/.claude/history/bin/history 
 
 - Ask Claude: "find the session where we set up X" (the `history-search` skill).
 - `/history-report last month` writes a report grouped by category and project.
-- CLI: `history search`, `show <id>`, `report`, `followups`, `followups close <id>`, `stats`, `sweep`.
+- CLI (`cc-history`): `search`, `show <id>`, `report`, `followups`, `followups close <id>`, `stats`, `sweep`.
 - Browse, search and export in a browser: `datasette ~/.claude/history/history.db`.
+
+Put `~/.claude/history/bin` on your `PATH` to run `cc-history` directly.
 
 ## Data
 
-`~/.claude/history/`: `history.db` (mode 600), `history.log`, `sweep.lock`, `bin/history`.
+`~/.claude/history/`: `history.db` (mode 600), `history.log`, `sweep.lock`, `bin/cc-history`.
 
 Environment overrides:
 
