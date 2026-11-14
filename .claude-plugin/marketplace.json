@@ -14,7 +14,7 @@
     },
     {
       "name": "afk",
-      "description": "Keep working while you're away: make the calls you'd likely make, log the significant ones, and review them when you return.",
+      "description": "Work without interrupting you: keep going while you're away and log decisions for review, or stay heads-down while you're around and ask only when stuck or at checkpoints you set.",
       "source": "./plugins/afk"
     }
   ]
