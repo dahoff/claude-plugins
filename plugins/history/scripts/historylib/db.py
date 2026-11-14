@@ -21,6 +21,7 @@ create table if not exists sessions (
   processed_size integer default 0,
   ended_cleanly integer default 0,
   attempts integer default 0,
+  seen_size integer,
   error text,
   summarized_at text,
   model text
@@ -100,13 +101,13 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def connect(path=None) -> sqlite3.Connection:
+def connect(path=None, timeout: float = 30) -> sqlite3.Connection:
     path = path or config.db_path()
     new = not os.path.exists(path)
     if new:
         os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
     os.chmod(path, 0o600)
-    conn = sqlite3.connect(path, timeout=30)
+    conn = sqlite3.connect(path, timeout=timeout)
     conn.row_factory = sqlite3.Row
     conn.execute("pragma foreign_keys = on")
     conn.execute("pragma journal_mode = wal")
@@ -140,13 +141,29 @@ def record_status(conn, sid, transcript_path, status, size, error=None):
     with conn:
         _ensure_row(conn, sid, transcript_path)
         if status == "failed":
+            # A session that already has a record keeps it (and stays searchable); only the
+            # attempt count and the size that failed are recorded.
             conn.execute(
-                "update sessions set status = 'failed', attempts = attempts + 1, error = ?, "
-                "processed_size = ? where id = ?", (error, size, sid))
+                "update sessions set status = case when title is not null then status else 'failed' end, "
+                "processed_size = case when title is not null then processed_size else ? end, "
+                "attempts = attempts + 1, error = ? where id = ?",
+                (size, error, sid))
         else:
             conn.execute(
-                "update sessions set status = ?, attempts = 0, error = null, processed_size = ? "
-                "where id = ?", (status, size, sid))
+                "update sessions set status = ?, attempts = 0, error = null, "
+                "processed_size = ? where id = ?", (status, size, sid))
+
+
+def set_seen(conn, sid, size):
+    """Record the file size a sweep looked at, so an unchanged file isn't looked at again."""
+    with conn:
+        conn.execute("update sessions set seen_size = ? where id = ?", (size, sid))
+
+
+def set_processed(conn, sid, size):
+    """Advance the processed offset without re-summarizing (growth with no new messages)."""
+    with conn:
+        conn.execute("update sessions set processed_size = ? where id = ?", (size, sid))
 
 
 def save_summary(conn, meta: dict, summary: dict, size: int, model: str):

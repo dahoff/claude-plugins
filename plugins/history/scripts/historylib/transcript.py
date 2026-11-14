@@ -42,15 +42,23 @@ def _text_of(content):
     return ""
 
 
-def parse(path, offset: int = 0) -> Transcript:
+def parse(path, offset: int = 0, end: int = None) -> Transcript:
+    """Parse bytes [offset, end) of a transcript (end defaults to the current size).
+
+    Only complete lines count: `size` is the offset just past the last newline read, so a line
+    still being written is read in full on the next pass.
+    """
     path = Path(path)
-    size = path.stat().st_size
-    t = Transcript(session_id=path.stem, path=str(path), size=size)
-    commit_tools = {}
-    seen_shas = set()
+    if end is None:
+        end = path.stat().st_size
     with open(path, "rb") as f:
         f.seek(offset)
-        data = f.read(size - offset)
+        data = f.read(max(end - offset, 0))
+    last_nl = data.rfind(b"\n")
+    data = data[:last_nl + 1]
+    t = Transcript(session_id=path.stem, path=str(path), size=offset + last_nl + 1)
+    commit_tools = {}
+    seen_shas = set()
     for raw in data.splitlines():
         try:
             e = json.loads(raw)

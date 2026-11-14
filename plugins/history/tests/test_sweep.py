@@ -67,6 +67,76 @@ class SweepTest(TempEnvCase):
         commits = db.connect().execute("select sha from commits").fetchall()
         self.assertEqual([c[0] for c in commits], ["abc1234"])
 
+    def test_partial_last_line_not_lost_on_incremental(self):
+        p = self.make(ended=True)
+        sweep.sweep(limit=None, backfill=False)
+        line = json.dumps(fx.user("Please also document the partial line case", ts="2026-11-03T09:00:00Z"))
+        with open(p, "a") as f:
+            f.write(line[:30])  # session is mid-write
+        sweep.sweep(limit=None, backfill=False)
+        with open(p, "a") as f:
+            f.write(line[30:] + "\n")
+        stdin_file = self.tmp / "stdin.txt"
+        os.environ["FAKE_CLAUDE_STDIN"] = str(stdin_file)
+        sweep.sweep(limit=None, backfill=False)
+        self.assertIn("document the partial line case", stdin_file.read_text())
+
+    def test_crashed_partial_tail_not_reprocessed_every_sweep(self):
+        p = fx.write(self.projects / "-nonexistent-app" / "crashed.jsonl", fx.interactive(),
+                     truncated_tail=True)
+        db.mark_ended(db.connect(), "crashed", str(p))
+        self.assertEqual(sweep.sweep(limit=None, backfill=False), 1)
+        self.assertEqual(sweep.sweep(limit=None, backfill=False), 0)
+
+    def test_unreadable_transcript_retried_at_most_three_times(self):
+        (self.projects / "-nonexistent-app" / "bad.jsonl").mkdir(parents=True)  # open() raises
+        self.make("good", ended=True)
+        counts = [sweep.sweep(limit=None, backfill=True) for _ in range(5)]
+        self.assertEqual(counts, [2, 1, 1, 0, 0])
+        self.assertEqual(self.row("good")["status"], "summarized")
+        self.assertEqual(self.row("bad")["attempts"], 3)
+
+    def test_failed_resummary_keeps_record_searchable(self):
+        p = self.make(ended=True)
+        sweep.sweep(limit=None, backfill=False)
+        fx.append(p, [fx.user("Now rename the helper function please")])
+        os.environ["FAKE_CLAUDE_MODE"] = "error"
+        for _ in range(4):
+            sweep.sweep(limit=None, backfill=False)
+        row = self.row()
+        self.assertEqual((row["status"], row["attempts"]), ("summarized", 3))
+        self.assertEqual(row["title"], "Fix login redirect loop")
+        self.assertEqual([r["id"] for r in db.search(db.connect(), "login")], [fx.SID])
+        os.environ["FAKE_CLAUDE_MODE"] = "ok"
+        self.assertEqual(sweep.sweep(limit=None, backfill=False), 0)  # capped until it grows
+        fx.append(p, [fx.user("And one more change to the README please")])
+        stdin_file = self.tmp / "stdin.txt"
+        os.environ["FAKE_CLAUDE_STDIN"] = str(stdin_file)
+        self.assertEqual(sweep.sweep(limit=None, backfill=False), 1)
+        prompt = stdin_file.read_text()
+        self.assertIn("Previous record", prompt)
+        self.assertIn("rename the helper", prompt)
+        self.assertEqual(self.row()["attempts"], 0)
+
+    def test_growth_without_messages_skips_model(self):
+        p = self.make(ended=True)
+        sweep.sweep(limit=None, backfill=False)
+        fx.append(p, [{"type": "ai-title", "aiTitle": "New title", "sessionId": fx.SID}])
+        argv_file = self.tmp / "argv.json"
+        os.environ["FAKE_CLAUDE_ARGV"] = str(argv_file)
+        sweep.sweep(limit=None, backfill=False)
+        self.assertFalse(argv_file.exists())
+        self.assertEqual(self.row()["processed_size"], p.stat().st_size)
+        self.assertEqual(sweep.sweep(limit=None, backfill=False), 0)
+
+    def test_hook_does_not_stall_on_locked_db(self):
+        conn = db.connect()
+        conn.execute("begin exclusive")
+        start = time.time()
+        sweep.hook("SessionEnd", {"session_id": "x", "transcript_path": "/x.jsonl"}, spawn=False)
+        self.assertLess(time.time() - start, 4)
+        conn.rollback()
+
     def test_size_recorded_from_parse_not_after(self):
         p = self.make(ended=True)
         size = p.stat().st_size

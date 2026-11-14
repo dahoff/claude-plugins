@@ -14,6 +14,7 @@ from .summarize import MODEL, SummarizeError, summarize
 
 HISTORY_PY = Path(__file__).resolve().parent.parent / "history.py"
 LOG_MAX_BYTES = 1_000_000
+HOOK_DB_TIMEOUT = 2  # seconds; hooks must not stall session start/exit
 
 
 def log(msg: str):
@@ -35,9 +36,11 @@ def _eligible(row, size, mtime, now, backfill) -> bool:
         return False
     if row is None or row["status"] is None:
         return True
-    if row["status"] == "failed" and size == row["processed_size"]:
-        return row["attempts"] < config.MAX_ATTEMPTS
-    return size != row["processed_size"]
+    seen = row["seen_size"] if row["seen_size"] is not None else row["processed_size"]
+    if size != seen:
+        return True
+    # Unchanged since the last look: only retry a failed attempt, up to the cap.
+    return 0 < row["attempts"] < config.MAX_ATTEMPTS
 
 
 def candidates(conn, now: float, backfill: bool) -> list:
@@ -72,15 +75,15 @@ def process(conn, path: Path) -> str:
         return "skipped"
     row = db.get_session(conn, sid)
     work, previous = full, None
-    if row is not None and row["status"] == "summarized" and 0 < row["processed_size"] < full.size:
-        work = tr.parse(path, offset=row["processed_size"])
-        if work.messages:
-            # Keep the full session's metadata; send only the new messages.
-            work.cwds, work.commits, work.ai_title = full.cwds, full.commits, full.ai_title
-            work.started_at, work.branch = full.started_at, full.branch
-            previous = _previous(conn, sid)
-        else:
-            work = full
+    if row is not None and row["title"] is not None and 0 < row["processed_size"] < full.size:
+        work = tr.parse(path, offset=row["processed_size"], end=full.size)
+        if not work.messages:
+            db.set_processed(conn, sid, full.size)
+            return "unchanged"
+        # Keep the full session's metadata; send only the new messages.
+        work.cwds, work.commits, work.ai_title = full.cwds, full.commits, full.ai_title
+        work.started_at, work.branch = full.started_at, full.branch
+        previous = _previous(conn, sid)
     try:
         summary = summarize(work, db.open_followups(conn, tr.project_candidates(full)), previous)
     except SummarizeError as e:
@@ -109,12 +112,20 @@ def sweep(limit=config.SWEEP_LIMIT, backfill: bool = False, verbose: bool = Fals
             todo = todo[:limit]
         done = 0
         for i, path in enumerate(todo, 1):
+            seen = None
             try:
+                seen = path.stat().st_size
                 status = process(conn, path)
+                db.set_seen(conn, path.stem, seen)
             except Exception as e:  # one bad transcript must not stop the sweep
                 log(f"error {path}: {e}\n{traceback.format_exc()}")
-                db.record_status(conn, path.stem, str(path), "failed",
-                                 path.stat().st_size, error=repr(e))
+                try:
+                    db.record_status(conn, path.stem, str(path), "failed",
+                                     seen or 0, error=repr(e))
+                    if seen is not None:
+                        db.set_seen(conn, path.stem, seen)
+                except Exception:
+                    pass
                 status = "failed"
             done += 1
             if verbose:
@@ -148,10 +159,10 @@ def hook(event: str, payload: dict, spawn: bool = True):
     try:
         sid = payload.get("session_id") if isinstance(payload, dict) else None
         if event == "SessionEnd" and sid:
-            db.mark_ended(db.connect(), sid, payload.get("transcript_path"))
+            db.mark_ended(db.connect(timeout=HOOK_DB_TIMEOUT), sid, payload.get("transcript_path"))
         elif event == "SessionStart":
             if sid and payload.get("source") == "resume":
-                db.clear_ended(db.connect(), sid)
+                db.clear_ended(db.connect(timeout=HOOK_DB_TIMEOUT), sid)
             _refresh_bin_link()
     except Exception as e:
         log(f"hook {event} error: {e!r}")
