@@ -1,0 +1,15 @@
+{
+  "name": "history",
+  "version": "0.1.0",
+  "description": "Keep a searchable history of your Claude Code sessions: one-line titles, short summaries, decisions and follow-ups, summarized in the background and stored in SQLite.",
+  "author": {
+    "name": "dahoff"
+  },
+  "keywords": [
+    "history",
+    "sessions",
+    "search",
+    "summaries",
+    "report"
+  ]
+}
