@@ -48,13 +48,17 @@ plugin; fix hook timeout". No filler words like "Session about" or "Discussion o
 tools, files, commands, errors, libraries. Never write generic phrases like "various improvements".
 - outcome: what came out of it: commits (with short sha), an agreement, something learned, or \
 "nothing concluded".
-- projects: the projects actually worked on. Prefer names from the candidate list; add another only \
-if it was clearly worked on. May be empty.
+- projects: the repositories or products actually worked on, never subdirectories or components \
+of one. Use names from the candidate list; add another only if a different repository or product \
+was clearly worked on. May be empty.
 - categories: 1-3 from the allowed list.
 - decisions: only real choices that were made, each with its reason. Empty if none.
-- followups: only work explicitly left open or deferred. Each gets one project from your projects \
-list, or null. Empty if none.
-- resolved_followups: ids from the provided open follow-ups that this session clearly finished.
+- followups: at most 3, only significant work explicitly left open that the user would want to \
+pick up later (not review nits, optional polish or reminders already covered by a plan). Each gets \
+one project from your projects list, or null. Empty if none.
+- resolved_followups: ids of the provided open follow-ups that this session finished, or made \
+obsolete, for example by doing part of the work and leaving a narrower follow-up for the rest. When \
+continuing a multi-step plan, the earlier "continue the plan" follow-ups are obsolete.
 - If a previous record is given, the conversation shown is only what was added since; return the \
 updated record for the whole session, keeping what still holds.
 - Leave a field empty rather than pad it. Do not invent details."""

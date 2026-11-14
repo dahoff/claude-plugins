@@ -16,6 +16,11 @@
       "name": "afk",
       "description": "Work without interrupting you: keep going while you're away and log decisions for review, or stay heads-down while you're around and ask only when stuck or at checkpoints you set.",
       "source": "./plugins/afk"
+    },
+    {
+      "name": "history",
+      "description": "Keep a searchable history of your Claude Code sessions: one-line titles, short summaries, decisions and follow-ups, summarized in the background and stored in SQLite.",
+      "source": "./plugins/history"
     }
   ]
 }
