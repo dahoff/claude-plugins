@@ -11,6 +11,9 @@ from pathlib import Path
 from . import config
 
 COMMIT_RE = re.compile(r"^\[(\S+) ([0-9a-f]{7,40})\] (.+)$", re.MULTILINE)
+ONELINE_RE = re.compile(r"^([0-9a-f]{7,40}) (.+)$", re.MULTILINE)
+# Absolute directory a commit command runs in: `cd /x && …` or `git -C /x …`.
+CMD_DIR_RE = re.compile(r"(?:\bcd\s+|\bgit\s+-C\s+)[\"']?(/[^\s\"'&;|]+)")
 NOISE_PREFIXES = ("<system-reminder>", "<local-command", "<command-", "Caveat:")
 WORKTREE_RE = re.compile(r"/(\.worktrees|\.claude/worktrees)/[^/]+/?$")
 
@@ -80,7 +83,8 @@ def parse(path, offset: int = 0) -> Transcript:
                     if b.get("type") == "tool_use":
                         cmd = (b.get("input") or {}).get("command", "")
                         if isinstance(cmd, str) and "git" in cmd and "commit" in cmd:
-                            commit_tools[b.get("id")] = cwd
+                            m = CMD_DIR_RE.search(cmd)
+                            commit_tools[b.get("id")] = m.group(1) if m else cwd
             text = _text_of(content).strip()
             if text:
                 t.messages.append(("assistant", text))
@@ -91,7 +95,12 @@ def parse(path, offset: int = 0) -> Transcript:
                 if isinstance(b, dict) and b.get("type") == "tool_result" \
                         and b.get("tool_use_id") in commit_tools:
                     out = _text_of(b.get("content"))
-                    for _branch, sha, subject in COMMIT_RE.findall(out):
+                    found = [(sha, subj) for _br, sha, subj in COMMIT_RE.findall(out)]
+                    if not found:
+                        # `git commit -q … && git log --oneline -1`: accept a lone sha line.
+                        lone = ONELINE_RE.findall(out)
+                        found = lone if len(lone) == 1 else []
+                    for sha, subject in found:
                         if sha not in seen_shas:
                             seen_shas.add(sha)
                             repo = project_name(commit_tools[b["tool_use_id"]] or cwd or "")

@@ -1,0 +1,149 @@
+"""Build the summarizer prompt, call a stripped-down `claude -p`, validate the result."""
+
+import json
+import os
+import subprocess
+
+from . import config
+from .transcript import Transcript, condense, project_candidates
+
+MODEL = "haiku"
+
+
+class SummarizeError(Exception):
+    pass
+
+
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["title", "body", "outcome", "projects", "categories", "decisions",
+                 "followups", "resolved_followups"],
+    "properties": {
+        "title": {"type": "string", "description": "Terse one-line title, at most 80 characters"},
+        "body": {"type": "string", "description": "2-5 sentences: what was discussed or done"},
+        "outcome": {"type": "string", "description": "What came out of it"},
+        "projects": {"type": "array", "items": {"type": "string"}},
+        "categories": {"type": "array", "items": {"type": "string", "enum": config.CATEGORIES},
+                       "minItems": 1, "maxItems": 3},
+        "decisions": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["decision", "rationale"],
+            "properties": {"decision": {"type": "string"}, "rationale": {"type": "string"}}}},
+        "followups": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["text", "project"],
+            "properties": {"text": {"type": "string"},
+                           "project": {"type": ["string", "null"]}}}},
+        "resolved_followups": {"type": "array", "items": {"type": "integer"}},
+    },
+}
+
+SYSTEM_PROMPT = """You write terse records of Claude Code sessions (a user working with an AI coding \
+assistant) so the user can find them later by keyword search and build reports of their work.
+
+Rules:
+- title: at most 80 characters. Name the concrete subject(s), e.g. "Add SQLite FTS search to history \
+plugin; fix hook timeout". No filler words like "Session about" or "Discussion of".
+- body: 2-5 plain sentences on what was discussed or done. Use specific nouns: names of features, \
+tools, files, commands, errors, libraries. Never write generic phrases like "various improvements".
+- outcome: what came out of it: commits (with short sha), an agreement, something learned, or \
+"nothing concluded".
+- projects: the projects actually worked on. Prefer names from the candidate list; add another only \
+if it was clearly worked on. May be empty.
+- categories: 1-3 from the allowed list.
+- decisions: only real choices that were made, each with its reason. Empty if none.
+- followups: only work explicitly left open or deferred. Each gets one project from your projects \
+list, or null. Empty if none.
+- resolved_followups: ids from the provided open follow-ups that this session clearly finished.
+- If a previous record is given, the conversation shown is only what was added since; return the \
+updated record for the whole session, keeping what still holds.
+- Leave a field empty rather than pad it. Do not invent details."""
+
+
+def build_prompt(t: Transcript, candidates, open_followups, previous=None) -> str:
+    parts = [
+        f"Session: {t.session_id}",
+        f"Time: {t.started_at} to {t.ended_at}",
+        f"Directories: {', '.join(t.cwds) or 'unknown'}",
+        f"Branch: {t.branch or 'unknown'}",
+    ]
+    if t.ai_title:
+        parts.append(f"Auto title: {t.ai_title}")
+    parts.append(f"Candidate projects: {', '.join(candidates) or 'none'}")
+    if t.commits:
+        parts.append("Commits:\n" + "\n".join(
+            f"- {c['repo']} {c['sha']} {c['subject']}" for c in t.commits))
+    if open_followups:
+        parts.append("Open follow-ups from earlier sessions:\n" + "\n".join(
+            f"[{f['id']}] {f['project']}: {f['text']}" for f in open_followups))
+    if previous:
+        parts.append("Previous record for this session:\n" + json.dumps(previous, indent=1))
+        parts.append("New conversation since the previous record:")
+    else:
+        parts.append("Conversation:")
+    parts.append(condense(t))
+    return "\n\n".join(parts)
+
+
+def run_claude(prompt: str, timeout: int = 300) -> dict:
+    cmd = config.claude_cmd() + [
+        "-p", "--model", MODEL, "--no-session-persistence",
+        "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
+        "--system-prompt", SYSTEM_PROMPT,
+        "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+    ]
+    env = dict(os.environ, **{config.SUMMARIZER_ENV: "1"})
+    try:
+        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
+                              timeout=timeout, cwd=config.data_dir(), env=env)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise SummarizeError(f"claude call failed: {e}") from e
+    if proc.returncode != 0:
+        raise SummarizeError(f"claude exited {proc.returncode}: {proc.stderr.strip()[:300]}")
+    try:
+        data = json.loads(proc.stdout)
+    except ValueError as e:
+        raise SummarizeError(f"unparseable claude output: {proc.stdout[:300]}") from e
+    out = data.get("structured_output")
+    if data.get("is_error") or not isinstance(out, dict):
+        raise SummarizeError(f"claude returned no structured output: {str(data.get('result'))[:300]}")
+    return out
+
+
+def normalize(summary: dict, candidates, open_ids) -> dict:
+    cats = []
+    for c in summary.get("categories") or []:
+        c = c if c in config.CATEGORIES else "other"
+        if c not in cats:
+            cats.append(c)
+    projects = []
+    for p in summary.get("projects") or []:
+        if isinstance(p, str) and p.strip() and p.strip() not in projects:
+            projects.append(p.strip())
+    followups = []
+    for f in summary.get("followups") or []:
+        if isinstance(f, dict) and f.get("text"):
+            proj = f.get("project")
+            followups.append({"text": f["text"], "project": proj if proj in projects else None})
+    title = (summary.get("title") or "").strip()
+    if len(title) > 80:
+        title = title[:79].rstrip() + "…"
+    return {
+        "title": title,
+        "body": (summary.get("body") or "").strip(),
+        "outcome": (summary.get("outcome") or "").strip(),
+        "projects": projects,
+        "categories": cats[:3] or ["other"],
+        "decisions": [{"decision": d["decision"], "rationale": d.get("rationale", "")}
+                      for d in summary.get("decisions") or []
+                      if isinstance(d, dict) and d.get("decision")],
+        "followups": followups,
+        "resolved_followups": [i for i in summary.get("resolved_followups") or [] if i in open_ids],
+    }
+
+
+def summarize(t: Transcript, open_followups, previous=None) -> dict:
+    candidates = project_candidates(t)
+    prompt = build_prompt(t, candidates, open_followups, previous)
+    raw = run_claude(prompt)
+    return normalize(raw, candidates, {f["id"] for f in open_followups})

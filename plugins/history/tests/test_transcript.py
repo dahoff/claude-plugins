@@ -65,6 +65,26 @@ class TranscriptTest(TempEnvCase):
         here = Path(__file__).resolve().parent
         self.assertEqual(tr.project_name(str(here)), "claude-plugins")
 
+    def test_quiet_commit_with_oneline_log_detected(self):
+        entries = [
+            fx.assistant("Committing.", tool=("q1", "git commit -qm 'Add x' && git log --oneline -1")),
+            fx.tool_result("q1", "M  a.py\n0573cf3 Add focus skills"),
+            fx.assistant("Listing history.", tool=("q2", "git commit -qm y && git log --oneline -3")),
+            fx.tool_result("q2", "aaaaaaa one\nbbbbbbb two\nccccccc three"),
+        ]
+        t = tr.parse(fx.write(self.path(), entries))
+        self.assertEqual(t.commits, [{"repo": "app", "sha": "0573cf3", "subject": "Add focus skills"}])
+
+    def test_commit_repo_from_cd_or_git_c(self):
+        entries = [
+            fx.assistant("a", tool=("c1", "cd /nonexistent/dotfiles && git commit -m x")),
+            fx.tool_result("c1", "[main 1111111] In dotfiles"),
+            fx.assistant("b", tool=("c2", "git -C /nonexistent/other/.worktrees/f commit -m y")),
+            fx.tool_result("c2", "[f 2222222] In other"),
+        ]
+        t = tr.parse(fx.write(self.path(), entries))
+        self.assertEqual([c["repo"] for c in t.commits], ["dotfiles", "other"])
+
     def test_project_candidates(self):
         entries = fx.interactive() + [fx.user("check other repo", cwd="/nonexistent/repo/.worktrees/f")]
         t = tr.parse(fx.write(self.path(), entries))
