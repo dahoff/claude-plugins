@@ -48,6 +48,10 @@ create table if not exists decisions (
   decision text,
   rationale text
 );
+create table if not exists meta (
+  key text primary key,
+  value text
+);
 create table if not exists followups (
   id integer primary key,
   session_id text not null references sessions(id) on delete cascade,
@@ -158,6 +162,15 @@ def set_seen(conn, sid, size):
     """Record the file size a sweep looked at, so an unchanged file isn't looked at again."""
     with conn:
         conn.execute("update sessions set seen_size = ? where id = ?", (size, sid))
+
+
+def backfill_complete(conn) -> bool:
+    return conn.execute("select 1 from meta where key = 'backfill_complete'").fetchone() is not None
+
+
+def set_backfill_complete(conn):
+    with conn:
+        conn.execute("insert or replace into meta values ('backfill_complete', ?)", (now_iso(),))
 
 
 def set_processed(conn, sid, size):

@@ -14,6 +14,7 @@ from .summarize import MODEL, SummarizeError, summarize
 
 HISTORY_PY = Path(__file__).resolve().parent.parent / "history.py"
 LOG_MAX_BYTES = 1_000_000
+SPAWN_ARGS = ["sweep", "--background"]
 HOOK_DB_TIMEOUT = 2  # seconds; hooks must not stall session start/exit
 
 
@@ -98,13 +99,24 @@ def process(conn, path: Path) -> str:
     return "summarized"
 
 
-def sweep(limit=config.SWEEP_LIMIT, backfill: bool = False, verbose: bool = False) -> int:
+def sweep(limit=config.SWEEP_LIMIT, backfill: bool = False, verbose: bool = False,
+          wait: bool = False) -> int:
+    """Summarize due transcripts. Returns how many were processed.
+
+    Only one sweep runs at a time. Without `wait`, a sweep that finds another one running
+    exits at once (hooks); with it, it waits for that one to finish (manual runs).
+    A sweep with no limit that gets through every candidate marks the backfill complete.
+    """
     lock = open(config.lock_path(), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        lock.close()
-        return 0
+        if not wait:
+            lock.close()
+            return 0
+        if verbose:
+            print("waiting for the running sweep to finish…", flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
     try:
         conn = db.connect()
         todo = candidates(conn, time.time(), backfill)
@@ -130,6 +142,8 @@ def sweep(limit=config.SWEEP_LIMIT, backfill: bool = False, verbose: bool = Fals
             done += 1
             if verbose:
                 print(f"[{i}/{len(todo)}] {status:10} {path.stem}", flush=True)
+        if limit is None and not db.backfill_complete(conn):
+            db.set_backfill_complete(conn)
         return done
     finally:
         lock.close()
@@ -148,7 +162,7 @@ def _refresh_bin_link():
 
 
 def _spawn_sweep():
-    subprocess.Popen([sys.executable, str(HISTORY_PY), "sweep"], start_new_session=True,
+    subprocess.Popen([sys.executable, str(HISTORY_PY)] + SPAWN_ARGS, start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, cwd=config.data_dir())
 

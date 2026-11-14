@@ -28,9 +28,15 @@ def cmd_hook(args):
 def cmd_sweep(args):
     if config.is_summarizer():
         return 0
-    limit = args.limit if args.limit is not None else (None if args.backfill else config.SWEEP_LIMIT)
-    n = sweep.sweep(limit=limit, backfill=args.backfill, verbose=args.backfill)
-    if args.backfill:
+    if args.limit is not None:
+        limit = args.limit
+    elif args.backfill or not db.backfill_complete(db.connect()):
+        limit = None  # first run (or explicit backfill): index everything that's due
+    else:
+        limit = config.SWEEP_LIMIT
+    interactive = not args.background
+    n = sweep.sweep(limit=limit, backfill=args.backfill, verbose=interactive, wait=interactive)
+    if interactive:
         print(f"processed {n} transcript(s)")
     return 0
 
@@ -140,6 +146,8 @@ def build_parser():
     s.add_argument("--backfill", action="store_true",
                    help="process every unsummarized transcript now, ignoring the idle wait")
     s.add_argument("--limit", type=int, help="max transcripts to process")
+    s.add_argument("--background", action="store_true",
+                   help="quiet; exit at once if another sweep is running (used by hooks)")
     s.set_defaults(func=cmd_sweep)
 
     q = sub.add_parser("search", help="full-text search over session records")

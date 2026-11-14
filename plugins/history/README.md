@@ -14,11 +14,9 @@ A searchable history of your Claude Code sessions. Each interactive session is s
 /plugin install history@dahoff
 ```
 
-Start a new session so the hooks run once. That also installs the CLI at `~/.claude/history/bin/history`. Then summarize your existing transcripts in one go:
+Start a new session. Its start hook installs the CLI at `~/.claude/history/bin/history` and begins indexing your existing transcripts in the background. The first sweep has no cap and covers every transcript idle for 2 hours or more. It resumes at the next session start if it's interrupted. After that, background sweeps handle at most 10 transcripts each. Check progress with `~/.claude/history/bin/history stats`.
 
-```
-~/.claude/history/bin/history sweep --backfill
-```
+To also force sessions that aren't idle yet, run `~/.claude/history/bin/history sweep --backfill`. A manual sweep waits for any running sweep to finish first.
 
 **Keep your transcripts.** Claude Code deletes transcripts older than `cleanupPeriodDays` (default 30). Set it high in `~/.claude/settings.json`, e.g. `"cleanupPeriodDays": 36500`. Don't set it to 0, which disables transcripts.
 
