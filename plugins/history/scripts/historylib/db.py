@@ -2,7 +2,7 @@
 
 import os
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import config
 
@@ -190,3 +190,114 @@ def open_followups(conn, projects):
     return conn.execute(
         f"select * from followups where status = 'open' and project in ({marks}) order by id",
         list(projects)).fetchall()
+
+
+# ---------------------------------------------------------------- queries
+
+def fts_query(text: str) -> str:
+    """Quote every term so user input can't be parsed as FTS syntax."""
+    return " AND ".join('"' + t.replace('"', '""') + '"' for t in text.split())
+
+
+def _day_bounds(since=None, until=None):
+    """Local YYYY-MM-DD dates -> UTC ISO strings comparable with started_at."""
+    def utc(day, add_days=0):
+        d = datetime.strptime(day, "%Y-%m-%d") + timedelta(days=add_days)
+        return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (utc(since) if since else None), (utc(until, 1) if until else None)
+
+
+def _filters(project, category, since, until, alias="s"):
+    lo, hi = _day_bounds(since, until)
+    where, args = [], []
+    if project:
+        where.append(f"exists (select 1 from session_projects p where p.session_id = {alias}.id "
+                     "and p.project = ?)")
+        args.append(project)
+    if category:
+        where.append(f"exists (select 1 from session_categories c where c.session_id = {alias}.id "
+                     "and c.category = ?)")
+        args.append(category)
+    if lo:
+        where.append(f"{alias}.started_at >= ?")
+        args.append(lo)
+    if hi:
+        where.append(f"{alias}.started_at < ?")
+        args.append(hi)
+    return where, args
+
+
+def search(conn, query="", project=None, category=None, since=None, until=None,
+           decisions=False, limit=5):
+    where, args = _filters(project, category, since, until)
+    q = fts_query(query or "")
+    if decisions:
+        sql = ("select d.session_id as id, s.started_at, d.decision, d.rationale "
+               "from decisions d join sessions s on s.id = d.session_id")
+        if q:
+            sql += " join decisions_fts f on f.rowid = d.id"
+            where.insert(0, "decisions_fts match ?")
+            args.insert(0, q)
+        order = "bm25(decisions_fts)" if q else "s.started_at desc"
+    else:
+        sql = ("select s.id, s.started_at, s.title, (select group_concat(project, ',') from "
+               "(select project from session_projects where session_id = s.id order by project)) "
+               "as projects from sessions s")
+        if q:
+            sql += " join sessions_fts f on f.rowid = s.rowid"
+            where.insert(0, "sessions_fts match ?")
+            args.insert(0, q)
+        where.append("s.status = 'summarized'")
+        order = "bm25(sessions_fts)" if q else "s.started_at desc"
+    if where:
+        sql += " where " + " and ".join(where)
+    sql += f" order by {order} limit ?"
+    return conn.execute(sql, args + [limit]).fetchall()
+
+
+def show(conn, sid):
+    row = get_session(conn, sid)
+    if row is None:
+        return None
+    one = lambda sql: [r[0] for r in conn.execute(sql, (sid,))]
+    rows = lambda sql: [dict(r) for r in conn.execute(sql, (sid,))]
+    out = dict(row)
+    out["projects"] = one("select project from session_projects where session_id = ? order by project")
+    out["categories"] = one("select category from session_categories where session_id = ?")
+    out["commits"] = rows("select repo, sha, subject from commits where session_id = ?")
+    out["decisions"] = rows("select decision, rationale from decisions where session_id = ? order by id")
+    out["followups"] = rows("select id, project, text, status from followups where session_id = ? "
+                            "order by id")
+    return out
+
+
+def report(conn, since=None, until=None, project=None):
+    where, args = _filters(project, None, since, until)
+    where.append("s.status = 'summarized'")
+    ids = [r[0] for r in conn.execute(
+        "select s.id from sessions s where " + " and ".join(where) + " order by s.started_at", args)]
+    return [show(conn, i) for i in ids]
+
+
+def list_followups(conn, project=None, include_closed=False):
+    sql = ("select f.*, s.started_at from followups f join sessions s on s.id = f.session_id "
+           "where 1 = 1")
+    args = []
+    if not include_closed:
+        sql += " and f.status = 'open'"
+    if project:
+        sql += " and f.project = ?"
+        args.append(project)
+    return conn.execute(sql + " order by f.id", args).fetchall()
+
+
+def close_followup(conn, fid, status="done"):
+    with conn:
+        cur = conn.execute("update followups set status = ?, resolved_at = ? where id = ?",
+                           (status, now_iso(), fid))
+    return cur.rowcount
+
+
+def stats(conn):
+    return conn.execute("select coalesce(status, 'pending') as status, count(*) as n "
+                        "from sessions group by 1 order by 1").fetchall()
