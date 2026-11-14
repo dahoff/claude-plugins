@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% from "_macros.html" import project_chip, category_tag, followup_item %}
+{% set title = s.title or s.fallback_title or "Untitled session" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_class %}page-session{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="/sessions">Sessions</a>
+  {% if s.started %}<span aria-hidden="true">/</span><a href="/sessions?range=all#s-{{ s.id }}">{{ s.started | day_label }}</a>{% endif %}
+  <span class="crumbs-nav">
+    {% if prev %}<a href="/sessions/{{ prev.id }}" title="Older: {{ prev.title }}" class="icon-btn" aria-label="Older session"><svg class="i"><use href="#i-left"/></svg></a>{% endif %}
+    {% if next %}<a href="/sessions/{{ next.id }}" title="Newer: {{ next.title }}" class="icon-btn" aria-label="Newer session"><svg class="i"><use href="#i-chev"/></svg></a>{% endif %}
+  </span>
+</nav>
+
+<header class="session-head">
+  <h1>{{ title }}</h1>
+  <p class="session-meta">
+    {% if s.started %}<span>{{ s.started.strftime("%a %b ") ~ s.started.day ~ s.started.strftime(", %Y at %H:%M") }}</span>{% endif %}
+    {% set dur = duration(meta.first_ts or s.started_at, meta.last_ts or s.ended_at) %}
+    {% if dur %}<span>{{ dur }}</span>{% endif %}
+    {% if s.branch %}<span class="mono-sm"><svg class="i" aria-hidden="true"><use href="#i-branch"/></svg>{{ s.branch }}</span>{% endif %}
+    {% if meta.custom_title %}<span>Named “{{ meta.custom_title }}”</span>{% endif %}
+  </p>
+  <p class="session-tags">
+    {% for p in s.projects %}{{ project_chip(p) }}{% endfor %}
+    {% for c in s.categories %}{{ category_tag(c) }}{% endfor %}
+    {% if not s.title %}<span class="state state-pending">Not summarized yet</span>{% endif %}
+  </p>
+  <div class="session-actions">
+    <button type="button" class="cmd" data-copy="claude --resume {{ s.id }}" title="Copy to clipboard">
+      <svg class="i" aria-hidden="true"><use href="#i-terminal"/></svg>
+      <code>claude --resume {{ s.id }}</code>
+      <span class="cmd-copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></span>
+    </button>
+    {% if path %}<a class="btn" href="/sessions/{{ s.id }}/raw" download><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Transcript (.jsonl)</a>{% endif %}
+    <a class="btn btn-quiet" href="{{ data_url }}history/sessions/{{ s.id }}"><svg class="i" aria-hidden="true"><use href="#i-data"/></svg>Raw record</a>
+  </div>
+</header>
+
+<div class="session-grid">
+  <div class="session-main">
+    {% if s.body %}
+    <section class="summary" aria-labelledby="sum-h">
+      <h2 id="sum-h" class="sr-only">Summary</h2>
+      <p class="summary-body">{{ s.body | inline }}</p>
+      {% if s.outcome %}<p class="summary-outcome"><strong>Outcome.</strong> {{ s.outcome | inline }}</p>{% endif %}
+    </section>
+    {% endif %}
+
+    <section class="convo-wrap" aria-labelledby="convo-h">
+      <div class="convo-bar">
+        <h2 id="convo-h">Conversation</h2>
+        {% if convo %}
+        <div class="seg seg-sm" role="group" aria-label="Show">
+          <button type="button" class="on" data-view="all" aria-pressed="true">Everything</button>
+          <button type="button" data-view="prompts" aria-pressed="false">Your messages</button>
+        </div>
+        <button type="button" class="linkish" id="expand-tools">Expand tool calls</button>
+        {% endif %}
+      </div>
+
+      {% if error %}
+      <div class="notice">Couldn't read the transcript: {{ error }}</div>
+      {% elif not convo %}
+      <div class="notice">
+        <p><strong>The transcript file is gone.</strong> Claude Code deletes old transcripts after its cleanup period (set by <code>cleanupPeriodDays</code>). The summary above is all that's left.</p>
+      </div>
+      {% elif not convo["items"] %}
+      <div class="notice">This transcript has no messages.</div>
+      {% else %}
+      <ol class="convo" id="convo" data-view="all">
+        {% for it in convo["items"] %}
+        {% if it.kind == "user" %}
+        <li class="msg msg-user" id="m{{ it.n }}">
+          <div class="msg-who">You{% if it.queued %} <span class="muted">· sent while Claude was working</span>{% endif %}<time datetime="{{ it.ts }}">{{ it.ts | clock }}</time></div>
+          <div class="msg-text">{{ it.text }}</div>
+        </li>
+        {% elif it.kind == "assistant" %}
+        <li class="msg msg-claude">
+          <div class="prose">{{ it.text | markdown }}</div>
+        </li>
+        {% elif it.kind == "tools" %}
+        <li class="tools">
+          <details class="tools-group">
+            <summary>
+              <svg class="i" aria-hidden="true"><use href="#i-wrench"/></svg>
+              {% set names = it.calls | map(attribute='name') | list %}
+              <span class="tools-sum">{% for name in names | unique %}{{ name }}{% set c = names | select('equalto', name) | list | length %}{% if c > 1 %} ×{{ c }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</span>
+              {% if it.calls | selectattr('is_error') | list %}<span class="err-dot" title="A tool call returned an error"></span>{% endif %}
+              <span class="tools-first">{{ it.calls[0].summary }}</span>
+            </summary>
+            <ol class="calls">
+              {% for c in it.calls %}
+              <li>
+                <details class="call{{ ' call-err' if c.is_error }}">
+                  <summary><span class="call-name">{{ c.name }}</span><span class="call-sum">{{ c.summary }}</span></summary>
+                  <div class="call-body">
+                    {% if c.diff %}
+                    <pre class="diff">{% for line in c.diff %}<span class="{{ 'add' if line.startswith('+') else ('del' if line.startswith('-') else ('hunk' if line.startswith('@@') else '')) }}">{{ line }}</span>
+{% endfor %}</pre>
+                    {% elif c.input %}
+                    <pre class="io io-in">{{ c.input }}{% if c.input_clipped %}
+… (cut; full input in the .jsonl){% endif %}</pre>
+                    {% endif %}
+                    {% if c.output %}
+                    <pre class="io io-out">{{ c.output }}{% if c.output_clipped %}
+… (cut; full output in the .jsonl){% endif %}</pre>
+                    {% elif c.output is none %}
+                    <p class="muted small">No result recorded.</p>
+                    {% endif %}
+                  </div>
+                </details>
+              </li>
+              {% endfor %}
+            </ol>
+          </details>
+        </li>
+        {% elif it.kind == "command" %}
+        <li class="msg msg-cmd">
+          <div class="cmdline"><span class="slash">/{{ it.name }}</span>{% if it.args %} <span class="args">{{ it.args }}</span>{% endif %}<time datetime="{{ it.ts }}">{{ it.ts | clock }}</time></div>
+          {% if it.output %}<pre class="io io-out">{{ it.output }}</pre>{% endif %}
+        </li>
+        {% elif it.kind == "shell" %}
+        <li class="msg msg-cmd">
+          <div class="cmdline"><span class="slash">!</span> <span class="args">{{ it.command }}</span><time datetime="{{ it.ts }}">{{ it.ts | clock }}</time></div>
+          {% if it.output %}<pre class="io io-out">{{ it.output }}</pre>{% endif %}
+        </li>
+        {% elif it.kind == "agent" %}
+        <li class="msg msg-agent">
+          <details>
+            <summary><svg class="i" aria-hidden="true"><use href="#i-bot"/></svg>{{ it.label }} <span class="muted">· not typed by you</span></summary>
+            <div class="msg-text">{{ it.text }}</div>
+          </details>
+        </li>
+        {% elif it.kind == "context" %}
+        <li class="msg msg-context">
+          <details>
+            <summary>{{ it.label }}</summary>
+            <div class="msg-text">{{ it.text }}</div>
+          </details>
+        </li>
+        {% elif it.kind == "recap" %}
+        <li class="msg msg-recap"><span class="recap-label">Recap</span> {{ it.text }}</li>
+        {% elif it.kind == "event" %}
+        <li class="msg msg-event">
+          {% if it.detail %}<details><summary>{{ it.label }}<time datetime="{{ it.ts }}">{{ it.ts | clock }}</time></summary><div class="msg-text">{{ it.detail }}</div></details>
+          {% else %}<span>{{ it.label }}</span><time datetime="{{ it.ts }}">{{ it.ts | clock }}</time>{% endif %}
+        </li>
+        {% endif %}
+        {% endfor %}
+      </ol>
+      {% endif %}
+    </section>
+  </div>
+
+  <aside class="session-side">
+    {% if outline %}
+    <section class="side-block outline" aria-labelledby="outline-h">
+      <h2 id="outline-h">Your messages <span class="muted">{{ outline | length }}</span></h2>
+      <ol>
+        {% for it in outline %}
+        <li><a href="#m{{ it.n }}"><time>{{ it.ts | clock }}</time><span>{{ it.text[:140] }}</span></a></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+
+    {% if s.decisions %}
+    <section class="side-block" aria-labelledby="dec-h">
+      <h2 id="dec-h">Decisions <span class="muted">{{ s.decisions | length }}</span></h2>
+      <ul class="decs">
+        {% for d in s.decisions %}<li><p class="dec">{{ d.decision | inline }}</p>{% if d.rationale %}<p class="why">{{ d.rationale | inline }}</p>{% endif %}</li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if s.commits %}
+    <section class="side-block" aria-labelledby="com-h">
+      <h2 id="com-h">Commits <span class="muted">{{ s.commits | length }}</span></h2>
+      <ul class="commits-mini">
+        {% for c in s.commits %}<li><code class="sha" data-copy="{{ c.sha }}" title="Copy {{ c.sha }}">{{ c.sha[:7] }}</code><span>{{ c.subject }}</span>{% if c.repo and c.repo not in s.projects %}<span class="muted small">{{ c.repo }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if s.followups %}
+    <section class="side-block" aria-labelledby="fu-h">
+      <h2 id="fu-h">Follow-ups <span class="muted">{{ s.followups | length }}</span></h2>
+      <ul class="fus fus-compact">
+        {% for f in s.followups %}{{ followup_item(f, show_project=(s.projects | length > 1), show_session=False) }}{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if s.resolved_here %}
+    <section class="side-block" aria-labelledby="res-h">
+      <h2 id="res-h">Closed in this session</h2>
+      <ul class="plain-list">
+        {% for f in s.resolved_here %}<li>{{ f.text | inline }} <a class="muted-link small" href="/sessions/{{ f.session_id }}">from “{{ f.origin_title }}”</a></li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <section class="side-block" aria-labelledby="det-h">
+      <h2 id="det-h">Details</h2>
+      <dl class="kv">
+        {% if meta %}
+        <dt>Your messages</dt><dd>{{ meta.turns }}</dd>
+        <dt>Tool calls</dt><dd>{{ meta.tool_calls }}</dd>
+        {% if meta.compactions %}<dt>Compactions</dt><dd>{{ meta.compactions }}</dd>{% endif %}
+        {% if meta.models %}<dt>Model</dt><dd>{{ meta.models | join(", ") }}</dd>{% endif %}
+        {% endif %}
+        {% if cost %}
+        <dt title="What these tokens would cost at API prices">API-priced cost</dt><dd>{{ cost.totalCostUSD | money }}</dd>
+        {% if cost.totalLinesAdded or cost.totalLinesRemoved %}<dt>Lines changed</dt><dd><span class="add-text">+{{ cost.totalLinesAdded }}</span> <span class="del-text">−{{ cost.totalLinesRemoved }}</span></dd>{% endif %}
+        {% endif %}
+        {% if s.start_dir %}<dt>Started in</dt><dd class="mono-sm wrap">{{ s.start_dir }}</dd>{% endif %}
+        {% if meta.version %}<dt>Claude Code</dt><dd>{{ meta.version }}</dd>{% endif %}
+        <dt>Session id</dt><dd class="mono-sm wrap">{{ s.id }}</dd>
+      </dl>
+    </section>
+  </aside>
+</div>
+{% endblock %}

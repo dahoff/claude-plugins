@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Commits{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Commits</h1>
+    <p class="lede">Commits made during sessions, newest first{% if rows | length == 300 %} (newest 300){% endif %}.</p>
+  </div>
+</header>
+<form class="filters" method="get">
+  <label class="field field-grow">
+    <span class="sr-only">Search commits</span>
+    <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+    <input type="search" name="q" value="{{ q }}" placeholder="Search commit messages or a SHA">
+  </label>
+  <label class="field">
+    <span class="sr-only">Repository</span>
+    <select name="repo" data-autosubmit>
+      <option value="">All repositories</option>
+      {% for r in repos %}<option value="{{ r }}" {{ 'selected' if r == repo }}>{{ r }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="btn btn-primary" type="submit">Search</button>
+  {% if q or repo %}<a class="btn btn-quiet" href="/commits">Clear</a>{% endif %}
+</form>
+{% if rows %}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th scope="col">Date</th><th scope="col">Repository</th><th scope="col">Commit</th><th scope="col">Message</th><th scope="col">Session</th></tr></thead>
+  <tbody>
+    {% for c in rows %}
+    <tr>
+      <td class="nowrap muted">{{ c.started | short_date }}</td>
+      <td class="nowrap">{% if c.repo %}<a href="/projects/{{ c.repo | urlencode }}">{{ c.repo }}</a>{% endif %}</td>
+      <td><code class="sha" data-copy="{{ c.sha }}" title="Copy {{ c.sha }}">{{ c.sha[:7] }}</code></td>
+      <td>{{ c.subject }}</td>
+      <td><a class="muted-link" href="/sessions/{{ c.session_id }}">{{ c.title }}</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+{{ empty("No commits found", "Try another search, or clear the repository filter." if q or repo else "Commits made during sessions appear here.") }}
+{% endif %}
+{% endblock %}

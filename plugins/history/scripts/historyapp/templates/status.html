@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Indexing{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Indexing</h1>
+    <p class="lede">How far the background summarizer has got. Summaries are written when a session ends, or after 2 hours idle.</p>
+  </div>
+</header>
+
+<dl class="figures figures-4">
+  <div class="fig"><dt>Summarized</dt><dd>{{ counts.get('summarized', 0) }}</dd></div>
+  <div class="fig"><dt>Waiting</dt><dd>{{ waiting }}</dd><p class="fig-note">{{ due }} ready now, {{ waiting - due }} still active</p></div>
+  <div class="fig"><dt>Skipped</dt><dd>{{ counts.get('skipped', 0) }}</dd><p class="fig-note">Too short, or not an interactive session</p></div>
+  <div class="fig"><dt>Failed</dt><dd>{{ counts.get('failed', 0) }}</dd></div>
+</dl>
+
+<div class="split split-even">
+  <section>
+    <div class="section-head"><h2>State</h2></div>
+    <dl class="kv kv-wide">
+      <dt>Summarizer</dt><dd>{% if running %}<span class="dot live"></span> Running now{% else %}Idle{% endif %}</dd>
+      <dt>Last summary</dt><dd>{{ (last | relative) if last else "never" }}</dd>
+      {% for m in models %}<dt>{{ 'Models' if loop.first else '' }}</dt><dd><code>{{ m.model }}</code> <span class="muted">{{ m.n }}</span></dd>{% endfor %}
+      <dt>Database</dt><dd class="mono-sm wrap">{{ db_path }}</dd>
+      <dt>Transcripts</dt><dd class="mono-sm wrap">{{ projects_root }}</dd>
+    </dl>
+    <p class="muted small">Run <code>cc-history sweep --backfill</code> to summarize everything waiting now.</p>
+
+    {% if failed %}
+    <div class="section-head"><h2>Errors</h2></div>
+    <ul class="plain-list errors">
+      {% for f in failed %}
+      <li><a href="/sessions/{{ f.id }}">{{ f.title or f.id }}</a> <span class="muted small">{{ plural(f.attempts, 'attempt') }}</span><pre class="io io-out">{{ f.error }}</pre></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  <section>
+    <div class="section-head"><h2>Recent log</h2><span class="muted small">newest first</span></div>
+    {% if log_lines %}<pre class="log">{% for l in log_lines %}{{ l }}
+{% endfor %}</pre>{% else %}<p class="muted">The log is empty.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

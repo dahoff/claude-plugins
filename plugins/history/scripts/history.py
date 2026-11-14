@@ -150,6 +150,39 @@ def cmd_resummarize(args):
     return 0
 
 
+APP_REQUIREMENTS = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+                                "app-requirements.txt")
+
+
+def app_lib_dir():
+    return config.data_dir() / "app-lib"
+
+
+def cmd_serve(args):
+    lib = app_lib_dir()
+    if args.install:
+        import subprocess
+        print(f"installing web app packages into {lib}", flush=True)
+        rc = subprocess.call([sys.executable, "-m", "pip", "install", "--quiet", "--upgrade",
+                              "--target", str(lib), "-r", APP_REQUIREMENTS])
+        if rc != 0:
+            print("pip failed; see the output above", file=sys.stderr)
+            return rc
+        print("done")
+    sys.path.insert(0, str(lib))
+    try:
+        from historyapp import server
+    except ImportError as e:
+        print(f"The web app needs extra packages ({e.name or e}).\n"
+              "Install them with:  cc-history serve --install", file=sys.stderr)
+        return 1
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"warning: serving on {args.host}; there is no login, so anyone who can reach "
+              "this port can read your history", file=sys.stderr)
+    server.serve(host=args.host, port=args.port, allow_hosts=args.allow_host)
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="cc-history", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -201,6 +234,16 @@ def build_parser():
     rs = sub.add_parser("resummarize",
                         help="re-run every summary from scratch (after summarizer changes)")
     rs.set_defaults(func=cmd_resummarize)
+
+    sv = sub.add_parser("serve", help="run the web app for browsing history")
+    sv.add_argument("--host", default="127.0.0.1",
+                    help="address to bind (default 127.0.0.1; use an SSH tunnel for remote access)")
+    sv.add_argument("--port", type=int, default=8001)
+    sv.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                    help="extra Host header to accept, e.g. a hostname you browse to")
+    sv.add_argument("--install", action="store_true",
+                    help="first install the app's packages into ~/.claude/history/app-lib")
+    sv.set_defaults(func=cmd_serve)
     return p
 
 

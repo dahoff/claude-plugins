@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import spark, empty %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Projects</h1>
+    <p class="lede">{{ plural(projects | length, 'project') }}, most recently active first. Bars show sessions per week over the last 12 weeks.</p>
+  </div>
+</header>
+{% if projects %}
+<div class="table-wrap">
+<table class="table projects-table">
+  <thead>
+    <tr>
+      <th scope="col">Project</th>
+      <th scope="col" class="col-spark">Last 12 weeks</th>
+      <th scope="col" class="num">Sessions</th>
+      <th scope="col" class="num">Commits</th>
+      <th scope="col" class="num">Decisions</th>
+      <th scope="col" class="num">Open follow-ups</th>
+      <th scope="col">Last active</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in projects %}
+    <tr>
+      <th scope="row"><a href="/projects/{{ p.project | urlencode }}" class="strong-link">{{ p.project }}</a></th>
+      <td class="col-spark">{{ spark(p.spark) }}</td>
+      <td class="num">{{ p.sessions }}</td>
+      <td class="num">{{ p.commits or "" }}</td>
+      <td class="num">{{ p.decisions or "" }}</td>
+      <td class="num">{% if p.open_followups %}<a href="/followups?project={{ p.project | urlencode }}" class="open-n">{{ p.open_followups }}</a>{% endif %}</td>
+      <td class="muted nowrap">{{ p.last_dt | relative }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+{{ empty("No projects yet", "Projects come from the directories and repositories your sessions worked in.") }}
+{% endif %}
+{% endblock %}

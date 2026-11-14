@@ -1,0 +1,7 @@
+# Packages for the optional web app (`cc-history serve`). The rest of the plugin needs none.
+# Installed by `cc-history serve --install` into ~/.claude/history/app-lib.
+datasette==0.65.5
+starlette==1.10.0
+uvicorn==0.54.0
+jinja2==3.1.6
+markdown-it-py==4.3.0

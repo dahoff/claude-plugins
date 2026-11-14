@@ -25,9 +25,35 @@ To also force sessions that aren't idle yet, run `~/.claude/history/bin/cc-histo
 - Ask Claude: "find the session where we set up X" (the `history-search` skill).
 - `/history-report last month` writes a report grouped by category and project.
 - CLI (`cc-history`): `search`, `show <id>`, `report`, `followups`, `followups close <id>`, `stats`, `sweep`, `resummarize` (re-run every summary after summarizer changes; transcripts Claude Code has already deleted keep their old record).
-- Browse, search and export in a browser: `datasette ~/.claude/history/history.db`.
+- Browse in a browser: `cc-history serve` (see below).
 
 Put `~/.claude/history/bin` on your `PATH` to run `cc-history` directly.
+
+## Web app
+
+`cc-history serve` runs a web app at <http://127.0.0.1:8001/>:
+
+- **Overview:** sessions, commits, decisions and projects for 7/30/90 days or all time, activity per day, recent sessions by day, open follow-ups, and work by project and kind.
+- **Sessions:** full-text search with project, kind and date filters. Sessions not summarized yet are listed too.
+- **Session:** the summary, decisions, commits and follow-ups beside the real conversation, read live from the transcript. Tool calls are folded, and noise is hidden. Copy `claude --resume <id>` or download the `.jsonl`.
+- **Projects:** each project's sessions, follow-ups, decisions and commits.
+- **Follow-ups:** mark them Done or Drop them (with Undo). Ones older than 30 days are hidden unless you switch them on.
+- **Decisions, Commits, Report** (copy as Markdown or print), **Indexing** (summarizer progress and errors).
+- **Raw data** at `/data/`: Datasette over the same database, with full-text search set up.
+
+The app needs a few packages that the rest of the plugin doesn't. The first time, install them into `~/.claude/history/app-lib` (pinned in `app-requirements.txt`):
+
+```
+cc-history serve --install
+```
+
+After that, run `cc-history serve` (`--port`, default 8001). There's no login, so it binds 127.0.0.1 only. To browse from another machine, use an SSH tunnel:
+
+```
+ssh -N -L 8001:127.0.0.1:8001 you@host
+```
+
+`--host 0.0.0.0` (plus `--allow-host <name>` for the hostname you browse to) exposes it on the network. Anyone who can reach the port can then read your history.
 
 ## Data
 
@@ -46,3 +72,5 @@ Environment overrides:
 ```
 cd plugins/history && python3 -m unittest discover -s tests -t tests
 ```
+
+The web app tests run when its packages are importable (on `PYTHONPATH` or in `~/.claude/history/app-lib`), and are skipped otherwise.

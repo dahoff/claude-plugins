@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_macros.html" import day_list, pending_list, followup_item, bars, empty %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/projects">Projects</a></nav>
+<header class="page-head">
+  <div>
+    <h1 class="project-name">{{ p.name }}</h1>
+    <p class="lede">
+      {% if p.first %}Active {{ p.first | short_date }} to {{ p.last | short_date }}, last {{ p.last | relative }}{% endif %}
+    </p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-quiet" href="/report?project={{ p.name | urlencode }}"><svg class="i" aria-hidden="true"><use href="#i-report"/></svg>Report</a>
+    <a class="btn btn-quiet" href="{{ data_link('followups', project=p.name, status='open') }}"><svg class="i" aria-hidden="true"><use href="#i-data"/></svg>Raw data</a>
+  </div>
+</header>
+
+<dl class="figures figures-4">
+  <div class="fig"><dt>Sessions</dt><dd><a href="#sessions">{{ p.n_sessions }}</a></dd></div>
+  <div class="fig"><dt>Commits</dt><dd><a href="#commits">{{ p.commits | length }}</a></dd></div>
+  <div class="fig"><dt>Decisions</dt><dd><a href="#decisions">{{ p.decisions | length }}</a></dd></div>
+  <div class="fig"><dt>Open follow-ups</dt><dd><a href="#followups">{{ p.open_followups }}</a></dd></div>
+</dl>
+
+<section class="panel-flat" aria-label="Sessions per week">
+  {{ bars(p.activity, height=64) }}
+</section>
+
+<div class="tabs" role="tablist" aria-label="Project sections">
+  <a role="tab" href="#sessions" data-tab="sessions">Sessions <span class="muted">{{ p.n_sessions }}</span></a>
+  <a role="tab" href="#followups" data-tab="followups">Follow-ups <span class="muted">{{ p.open_followups }}</span></a>
+  <a role="tab" href="#decisions" data-tab="decisions">Decisions <span class="muted">{{ p.decisions | length }}</span></a>
+  <a role="tab" href="#commits" data-tab="commits">Commits <span class="muted">{{ p.commits | length }}</span></a>
+</div>
+
+<section class="tabpanel" id="sessions" role="tabpanel">
+  {{ pending_list(pending) }}
+  {% if p.days %}{{ day_list(p.days) }}{% else %}{{ empty("No summarized sessions", "Sessions in this project appear here once summarized.") }}{% endif %}
+</section>
+
+<section class="tabpanel" id="followups" role="tabpanel">
+  {% if followups %}
+  <ul class="fus">{% for f in followups %}{{ followup_item(f) }}{% endfor %}</ul>
+  {% else %}
+  {{ empty("No open follow-ups", "Everything from this project's sessions is settled.") }}
+  {% endif %}
+  {% if hidden %}<p class="small"><a href="?older=1#followups">Show {{ plural(hidden, 'older follow-up') }} (open more than 30 days)</a></p>
+  {% elif include_older %}<p class="small"><a href="?#followups">Hide follow-ups older than 30 days</a></p>{% endif %}
+  <p class="small"><a href="/followups?project={{ p.name | urlencode }}&amp;status=all">See closed follow-ups too</a></p>
+</section>
+
+<section class="tabpanel" id="decisions" role="tabpanel">
+  {% if p.decisions %}
+  <ul class="dec-list">
+    {% for d in p.decisions %}
+    <li>
+      <p class="dec">{{ d.decision | inline }}</p>
+      {% if d.rationale %}<p class="why">{{ d.rationale | inline }}</p>{% endif %}
+      <p class="dec-src"><a class="muted-link" href="/sessions/{{ d.session_id }}">{{ d.title }}</a> <span class="muted">{{ d.started | short_date }}</span></p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}{{ empty("No decisions recorded", "Decisions the summarizer picks out of sessions appear here.") }}{% endif %}
+</section>
+
+<section class="tabpanel" id="commits" role="tabpanel">
+  {% if p.commits %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th scope="col">Date</th><th scope="col">Commit</th><th scope="col">Message</th><th scope="col">Session</th></tr></thead>
+    <tbody>
+      {% for c in p.commits %}
+      <tr>
+        <td class="nowrap muted">{{ c.started | short_date }}</td>
+        <td><code class="sha" data-copy="{{ c.sha }}" title="Copy {{ c.sha }}">{{ c.sha[:7] }}</code>{% if c.repo != p.name %} <span class="muted small">{{ c.repo }}</span>{% endif %}</td>
+        <td>{{ c.subject }}</td>
+        <td><a class="muted-link" href="/sessions/{{ c.session_id }}">{{ c.title }}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}{{ empty("No commits recorded", "Commits made during sessions in this project appear here.") }}{% endif %}
+</section>
+{% endblock %}

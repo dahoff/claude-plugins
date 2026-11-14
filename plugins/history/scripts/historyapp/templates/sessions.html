@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import day_list, pending_list, session_row, empty %}
+{% block title %}{{ 'Search: ' ~ q if q else 'Sessions' }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>{% if q %}Results for “{{ q }}”{% else %}Sessions{% endif %}</h1>
+    <p class="lede">{{ plural(total, 'session') }}{% if project %} in {{ project }}{% endif %}{% if category %}, {{ category | cat_label | lower }}{% endif %}{% if range_key != 'all' %}, last {{ range_labels[range_key] }}{% endif %}</p>
+  </div>
+</header>
+
+<form class="filters" method="get" action="/sessions">
+  <label class="field field-grow">
+    <span class="sr-only">Search</span>
+    <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+    <input type="search" name="q" value="{{ q }}" placeholder="Search titles, summaries and outcomes">
+  </label>
+  <label class="field">
+    <span class="sr-only">Project</span>
+    <select name="project" data-autosubmit>
+      <option value="">All projects</option>
+      {% for p in projects %}<option value="{{ p }}" {{ 'selected' if p == project }}>{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="field">
+    <span class="sr-only">Kind of work</span>
+    <select name="category" data-autosubmit>
+      <option value="">All kinds of work</option>
+      {% for c in categories %}<option value="{{ c }}" {{ 'selected' if c == category }}>{{ c | cat_label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="field">
+    <span class="sr-only">Time range</span>
+    <select name="range" data-autosubmit>
+      {% for k, label in range_labels.items() %}<option value="{{ k }}" {{ 'selected' if k == range_key }}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if q %}
+  <label class="field">
+    <span class="sr-only">Sort</span>
+    <select name="sort" data-autosubmit>
+      <option value="recent" {{ 'selected' if order == 'recent' }}>Newest first</option>
+      <option value="relevance" {{ 'selected' if order == 'relevance' }}>Best match</option>
+    </select>
+  </label>
+  {% endif %}
+  <button class="btn btn-primary" type="submit">Search</button>
+  {% if q or project or category or range_key != 'all' %}<a class="btn btn-quiet" href="/sessions">Clear</a>{% endif %}
+</form>
+
+{{ pending_list(pending, limit=10) }}
+
+{% if not rows %}
+  {% if pending %}
+  {% elif q %}
+  {{ empty("No sessions match “" ~ q ~ "”", "Search looks at titles, summaries and outcomes. Try fewer words, or search decisions instead.") }}
+  <p class="center"><a class="btn" href="/decisions?q={{ q | urlencode }}">Search decisions for “{{ q }}”</a></p>
+  {% else %}
+  {{ empty("No sessions here", "Nothing matches these filters. Clear them to see everything.") }}
+  {% endif %}
+{% elif flat %}
+  <ul class="srows srows-flat">{% for s in rows %}{{ session_row(s, show_date=True) }}{% endfor %}</ul>
+{% else %}
+  {{ day_list(days) }}
+{% endif %}
+
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if page_no > 1 %}<a class="btn" href="{{ qs(page=page_no - 1) }}" rel="prev"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>Newer</a>{% else %}<span></span>{% endif %}
+  <span class="muted">Page {{ page_no }} of {{ pages }}</span>
+  {% if page_no < pages %}<a class="btn" href="{{ qs(page=page_no + 1) }}" rel="next">Older<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

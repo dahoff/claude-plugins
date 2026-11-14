@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import project_chip, category_tag, empty %}
+{% block title %}Report{% endblock %}
+{% block body_class %}page-report{% endblock %}
+{% block content %}
+<header class="page-head no-print">
+  <div>
+    <h1>Report</h1>
+    <p class="lede">A write-up of the work in a period, grouped by kind of work. Copy it as Markdown or print it.</p>
+  </div>
+  <div class="head-actions">
+    <button type="button" class="btn" data-copy-url="/report.md{{ qs() }}"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>Copy Markdown</button>
+    <button type="button" class="btn btn-quiet" onclick="window.print()"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg>Print</button>
+  </div>
+</header>
+
+<div class="filters filters-bar no-print">
+  <nav class="seg" aria-label="Period">
+    {% for k, label in periods.items() %}
+    <a href="{{ qs(period=k, **{'from': None, 'to': None}) }}" class="{{ 'on' if k == period }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <form method="get" class="inline-form">
+    <input type="hidden" name="period" value="custom">
+    {% if project %}<input type="hidden" name="project" value="{{ project }}">{% endif %}
+    <label class="field field-date"><span>From</span><input type="date" name="from" value="{{ first.isoformat() }}" required></label>
+    <label class="field field-date"><span>To</span><input type="date" name="to" value="{{ last.isoformat() }}"></label>
+    <button class="btn" type="submit">Apply</button>
+  </form>
+  <form method="get" class="inline-form">
+    <input type="hidden" name="period" value="{{ period }}">
+    {% if period == 'custom' %}<input type="hidden" name="from" value="{{ first.isoformat() }}"><input type="hidden" name="to" value="{{ last.isoformat() }}">{% endif %}
+    <label class="field"><span class="sr-only">Project</span>
+      <select name="project" data-autosubmit>
+        <option value="">All projects</option>
+        {% for p in projects %}<option value="{{ p }}" {{ 'selected' if p == project }}>{{ p }}</option>{% endfor %}
+      </select>
+    </label>
+  </form>
+</div>
+
+<article class="report">
+  <header class="report-head">
+    <h2>Work from {{ first.strftime("%B ") ~ first.day }} to {{ last.strftime("%B ") ~ last.day ~ last.strftime(", %Y") }}{% if project %} in {{ project }}{% endif %}</h2>
+    <p class="report-totals">{{ plural(totals.sessions, 'session') }}, {{ plural(totals.commits, 'commit') }}, {{ plural(totals.decisions, 'decision') }}, {{ plural(totals.followups, 'open follow-up') }}.
+    {% if by_project and not project %}Most time went to {% for name, n in by_project[:3] %}{{ name }} ({{ n }}){{ ', ' if not loop.last and loop.index < 2 }}{{ ' and ' if loop.index == 2 and by_project | length > 2 }}{% endfor %}.{% endif %}</p>
+  </header>
+  {% if not groups %}
+  {{ empty("No sessions in this period", "Pick another period above.") }}
+  {% endif %}
+  {% for cat, sessions in groups %}
+  <section class="report-sec">
+    <h3><span class="swatch" style="--cat: var(--c{{ cat | cat_slot }})"></span>{{ cat | cat_label }} <span class="muted">{{ sessions | length }}</span></h3>
+    {% for s in sessions %}
+    <div class="report-item">
+      <p class="report-title"><a href="/sessions/{{ s.id }}">{{ s.title }}</a> <span class="muted small">{{ s.started | short_date }}{% for p in s.projects %} · {{ p }}{% endfor %}</span></p>
+      {% if s.outcome %}<p>{{ s.outcome | inline }}</p>{% elif s.body %}<p>{{ s.body | inline }}</p>{% endif %}
+      {% if s.decisions %}<ul class="report-decs">{% for d in s.decisions %}<li>{{ d.decision | inline }}</li>{% endfor %}</ul>{% endif %}
+      {% if s.commits %}<p class="muted small">{{ plural(s.commits | length, 'commit') }}: {% for c in s.commits[:4] %}<code>{{ c.sha[:7] }}</code> {{ c.subject }}{{ '; ' if not loop.last }}{% endfor %}{% if s.commits | length > 4 %}; …{% endif %}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</article>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import day_list, pending_list, followup_item, bars, hbars, empty %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Overview</h1>
+    <p class="lede">{{ ov.first | short_date }} to {{ ov.last | short_date }}</p>
+  </div>
+  <nav class="seg" aria-label="Time range">
+    {% for k, label in range_labels.items() %}
+    <a href="{{ qs(range=k) }}" class="{{ 'on' if k == range_key }}" {% if k == range_key %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>
+
+{% macro figure(label, value, d=None, href=None, note=None) %}
+<div class="fig">
+  <dt>{{ label }}</dt>
+  <dd>
+    {% if href %}<a href="{{ href }}">{{ value }}</a>{% else %}{{ value }}{% endif %}
+    {% if d is not none and d != 0 %}<span class="delta {{ 'up' if d > 0 else 'down' }}" title="Compared with the previous {{ ov.days }} days">{{ '+' if d > 0 }}{{ d }}</span>{% endif %}
+  </dd>
+  {% if note %}<p class="fig-note">{{ note }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+<dl class="figures">
+  {{ figure("Sessions", ov.cur.sessions, delta(ov.cur.sessions, ov.prev.sessions if ov.prev else None), "/sessions?range=" ~ range_key) }}
+  {{ figure("Commits", ov.cur.commits, delta(ov.cur.commits, ov.prev.commits if ov.prev else None), "/commits") }}
+  {{ figure("Decisions", ov.cur.decisions, delta(ov.cur.decisions, ov.prev.decisions if ov.prev else None), "/decisions") }}
+  {{ figure("Projects", ov.cur.projects, delta(ov.cur.projects, ov.prev.projects if ov.prev else None), "/projects") }}
+  {{ figure("Open follow-ups", open_followups_total, None, "/followups", ov.followups_opened ~ " new, " ~ ov.followups_closed ~ " closed in this range") }}
+</dl>
+
+<section class="panel-flat" aria-label="Activity">
+  {{ bars(ov.activity) }}
+</section>
+
+<div class="split">
+  <section class="col-main" aria-labelledby="recent-h">
+    <div class="section-head">
+      <h2 id="recent-h">Recent sessions</h2>
+      <a class="more" href="/sessions">All sessions</a>
+    </div>
+    {{ pending_list(pending) }}
+    {% if days %}{{ day_list(days) }}{% else %}{{ empty("No sessions yet", "Summaries appear here once the background sweep has run.") }}{% endif %}
+    <p class="more-foot"><a href="/sessions" class="btn">Browse all sessions</a></p>
+  </section>
+
+  <aside class="col-side">
+    <section aria-labelledby="fu-h">
+      <div class="section-head">
+        <h2 id="fu-h">Open follow-ups</h2>
+        <a class="more" href="/followups">Triage</a>
+      </div>
+      {% if followups %}
+      <ul class="fus fus-compact">
+        {% for f in followups %}{{ followup_item(f, show_project=True, show_session=False) }}{% endfor %}
+      </ul>
+      {% if followups_more %}<p class="small"><a href="/followups">{{ followups_more }} more</a></p>{% endif %}
+      {% else %}
+      {{ empty("Nothing open", "Follow-ups from your sessions show up here.") }}
+      {% endif %}
+    </section>
+
+    <section aria-labelledby="proj-h">
+      <div class="section-head"><h2 id="proj-h">By project</h2></div>
+      {% if ov.by_project %}{{ hbars(ov.by_project, "project", "/projects/") }}{% else %}<p class="muted small">No sessions in this range.</p>{% endif %}
+    </section>
+
+    <section aria-labelledby="cat-h">
+      <div class="section-head"><h2 id="cat-h">By kind of work</h2></div>
+      {% if ov.by_category %}{{ hbars(ov.by_category, "category", "/sessions?category=", cat=True, limit=10) }}{% else %}<p class="muted small">No sessions in this range.</p>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

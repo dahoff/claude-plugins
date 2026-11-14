@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}History{% endblock %} · Claude Code history</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css?v=1">
+<script>
+  try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% include "_icons.html" %}
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span>History</span>
+    </a>
+    <form class="search" action="/sessions" method="get" role="search">
+      <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="search" name="q" placeholder="Search sessions" aria-label="Search sessions"
+             value="{{ q if nav == 'sessions' and q else '' }}" autocomplete="off" id="global-search">
+      <kbd>/</kbd>
+    </form>
+    <nav class="nav" aria-label="Main">
+      {% macro item(key, href, icon, label, badge=None) %}
+      <a href="{{ href }}" class="{{ 'on' if nav == key }}" {% if nav == key %}aria-current="page"{% endif %}>
+        <svg class="i" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span>{{ label }}</span>
+        {% if badge %}<span class="badge" id="nav-followups-badge">{{ badge }}</span>{% endif %}
+      </a>
+      {% endmacro %}
+      {{ item("overview", "/", "overview", "Overview") }}
+      {{ item("sessions", "/sessions", "sessions", "Sessions") }}
+      {{ item("projects", "/projects", "projects", "Projects") }}
+      {{ item("followups", "/followups", "followups", "Follow-ups", open_followups_total) }}
+      {{ item("decisions", "/decisions", "decisions", "Decisions") }}
+      {{ item("commits", "/commits", "commits", "Commits") }}
+      {{ item("report", "/report", "report", "Report") }}
+    </nav>
+    <nav class="nav nav-foot" aria-label="Tools">
+      <a href="{{ data_url }}"><svg class="i" aria-hidden="true"><use href="#i-data"/></svg><span>Raw data</span></a>
+      {{ item("status", "/status", "status", "Indexing") }}
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch colour theme">
+        <svg class="i" aria-hidden="true"><use href="#i-theme"/></svg><span id="theme-label">Theme: auto</span>
+      </button>
+    </nav>
+  </aside>
+  <header class="topbar">
+    <button type="button" class="menu-btn" id="menu-btn" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">
+      <svg class="i" aria-hidden="true"><use href="#i-menu"/></svg>
+    </button>
+    <a class="brand" href="/"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logo"/></svg><span>History</span></a>
+  </header>
+  <main class="main" id="main">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/static/app.js?v=1" defer></script>
+</body>
+</html>

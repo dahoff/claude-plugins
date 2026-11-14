@@ -1,0 +1,8 @@
+/* Light touch so Datasette at /data/ feels part of History. */
+@font-face { font-family: "Plex Sans"; src: url("/static/fonts/plex-sans.woff2") format("woff2"); font-weight: 100 700; }
+@font-face { font-family: "Plex Mono"; src: url("/static/fonts/plex-mono-400.woff2") format("woff2"); font-weight: 400; }
+body { font-family: "Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+pre, code, textarea, .sql-wrap { font-family: "Plex Mono", ui-monospace, Menlo, monospace; }
+header.hd, footer.ft { background: #0d6a56; border-color: #0a5747; }
+header.hd a, footer.ft a { color: #fff; }
+a { color: #0d6a56; }

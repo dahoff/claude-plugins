@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -143,7 +144,33 @@ def run_claude(prompt: str, timeout: int = 300) -> dict:
         return _call_once(prompt, timeout)
 
 
+LEAK_RE = re.compile(r'<parameter name="(\w+)">(.*?)(?=</parameter>|<parameter name=|$)', re.S)
+
+
+def _unleak(summary: dict) -> dict:
+    """Haiku sometimes writes the remaining tool parameters into a string field, e.g.
+    outcome = 'Did X.</outcome>\\n<parameter name="projects">["app"]'. Cut the field at the
+    leak and recover the leaked parameters that are otherwise missing."""
+    summary = dict(summary)
+    for key in ("title", "body", "outcome"):
+        text = summary.get(key)
+        if not isinstance(text, str) or "<parameter name=" not in text:
+            continue
+        cut = min(i for i in (text.find(f"</{key}>"), text.find("<parameter name=")) if i >= 0)
+        summary[key] = text[:cut]
+        for name, raw in LEAK_RE.findall(text[cut:]):
+            if summary.get(name):
+                continue
+            raw = re.sub(r"</\w+>\s*$", "", raw.strip())
+            try:
+                summary[name] = json.loads(raw)
+            except ValueError:
+                summary[name] = raw
+    return summary
+
+
 def normalize(summary: dict, candidates, open_ids) -> dict:
+    summary = _unleak(summary)
     cats = []
     for c in summary.get("categories") or []:
         c = c if c in config.CATEGORIES else "other"

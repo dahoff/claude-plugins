@@ -36,6 +36,18 @@ class SummarizeTest(TempEnvCase):
         self.assertEqual(out["resolved_followups"], [1])
         self.assertLessEqual(len(out["title"]), 80)
 
+    def test_normalize_recovers_parameters_leaked_into_a_field(self):
+        raw = {"title": "T", "body": "B", "categories": ["refactor"],
+               "outcome": 'Pushed d5582f9.</outcome>\n<parameter name="projects">["ripcord"]'
+                          '</parameter>\n<parameter name="decisions">[{"decision": "Ship it"}]'}
+        out = summarize.normalize(raw, [], set())
+        self.assertEqual(out["outcome"], "Pushed d5582f9.")
+        self.assertEqual(out["projects"], ["ripcord"])
+        self.assertEqual(out["decisions"], [{"decision": "Ship it", "rationale": ""}])
+        # A field that is already present is not overwritten by a leaked copy.
+        raw2 = dict(raw, projects=["app"])
+        self.assertEqual(summarize.normalize(raw2, [], set())["projects"], ["app"])
+
     def test_run_claude_error_raises(self):
         for mode in ("error", "is_error"):
             os.environ["FAKE_CLAUDE_MODE"] = mode

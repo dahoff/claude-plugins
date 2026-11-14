@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import followup_item, empty %}
+{% block title %}Follow-ups{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Follow-ups</h1>
+    <p class="lede">Loose ends from your sessions. Mark one <strong>Done</strong> when it's handled, or <strong>Drop</strong> it if it no longer matters.</p>
+  </div>
+</header>
+
+<div class="filters filters-bar">
+  <nav class="seg" aria-label="Status">
+    {% for k, label in [("open", "Open"), ("done", "Done"), ("dropped", "Dropped"), ("all", "All")] %}
+    <a href="{{ qs(status=k if k != 'open' else None) }}" class="{{ 'on' if k == status }}" {% if k == status %}aria-current="true"{% endif %}>{{ label }} <span class="seg-n">{{ counts.get(k, 0) if k != 'all' else (counts.values() | sum) }}</span></a>
+    {% endfor %}
+  </nav>
+  <form method="get" class="inline-form">
+    {% if status != 'open' %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    {% if include_older %}<input type="hidden" name="older" value="1">{% endif %}
+    <label class="field">
+      <span class="sr-only">Project</span>
+      <select name="project" data-autosubmit>
+        <option value="">All projects</option>
+        {% for p in projects %}<option value="{{ p }}" {{ 'selected' if p == project }}>{{ p }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button class="btn" type="submit">Apply</button></noscript>
+  </form>
+  {% if status == 'open' %}
+  <a class="toggle-link" href="{{ qs(older=None if include_older else '1') }}" role="switch" aria-checked="{{ 'true' if include_older else 'false' }}">
+    <span class="switch" aria-hidden="true"></span>Include older than 30 days{% if hidden %} <span class="muted">({{ hidden }})</span>{% endif %}
+  </a>
+  {% endif %}
+</div>
+
+{% if not rows %}
+  {% if status == 'open' and hidden %}
+  {{ empty("Nothing from the last 30 days", hidden ~ " older follow-ups are hidden. Include them with the switch above.") }}
+  {% elif status == 'open' %}
+  {{ empty("All clear", "No open follow-ups" ~ (" for " ~ project if project else "") ~ ".") }}
+  {% else %}
+  {{ empty("Nothing here", "No follow-ups match these filters.") }}
+  {% endif %}
+{% else %}
+  {% for name, items in groups %}
+  <section class="fu-group" aria-labelledby="g-{{ loop.index }}">
+    <h2 id="g-{{ loop.index }}" class="fu-group-h">
+      {% if name != "No project" %}<a href="/projects/{{ name | urlencode }}">{{ name }}</a>{% else %}{{ name }}{% endif %}
+      <span class="muted">{{ items | length }}</span>
+    </h2>
+    <ul class="fus">{% for f in items %}{{ followup_item(f) }}{% endfor %}</ul>
+  </section>
+  {% endfor %}
+{% endif %}
+{% endblock %}

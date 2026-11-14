@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import project_chip, empty %}
+{% block title %}Decisions{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Decisions</h1>
+    <p class="lede">What was decided in each session, and why. {{ plural(count, 'decision') }}{% if count == 200 %} (newest 200){% endif %}.</p>
+  </div>
+</header>
+<form class="filters" method="get">
+  <label class="field field-grow">
+    <span class="sr-only">Search decisions</span>
+    <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+    <input type="search" name="q" value="{{ q }}" placeholder="Search decisions and their reasons">
+  </label>
+  <label class="field">
+    <span class="sr-only">Project</span>
+    <select name="project" data-autosubmit>
+      <option value="">All projects</option>
+      {% for p in projects %}<option value="{{ p }}" {{ 'selected' if p == project }}>{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="btn btn-primary" type="submit">Search</button>
+  {% if q or project %}<a class="btn btn-quiet" href="/decisions">Clear</a>{% endif %}
+</form>
+
+{% if groups %}
+<div class="dec-groups">
+  {% for g in groups %}
+  <section class="dec-group">
+    <header class="dec-group-h">
+      <a href="/sessions/{{ g.session_id }}" class="strong-link">{{ g.title }}</a>
+      <span class="dec-group-meta"><span class="muted">{{ g.started | short_date }}</span>{% for p in g.projects %}{{ project_chip(p) }}{% endfor %}</span>
+    </header>
+    <ul class="dec-list">
+      {% for d in g["items"] %}
+      <li><p class="dec">{{ d.decision | inline }}</p>{% if d.rationale %}<p class="why">{{ d.rationale | inline }}</p>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+{{ empty("No decisions found", "Try other words, or clear the project filter." if q or project else "Decisions appear here once sessions are summarized.") }}
+{% endif %}
+{% endblock %}

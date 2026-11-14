@@ -1,0 +1,134 @@
+{% macro project_chip(p) -%}
+<a class="chip" href="/projects/{{ p | urlencode }}">{{ p }}</a>
+{%- endmacro %}
+
+{% macro category_tag(c) -%}
+<a class="cat" style="--cat: var(--c{{ c | cat_slot }})" href="/sessions?category={{ c | urlencode }}" title="{{ c }}">{{ c | cat_label }}</a>
+{%- endmacro %}
+
+{% macro session_row(s, show_date=False) %}
+<li class="srow" id="s-{{ s.id }}">
+  <div class="srow-time">{% if show_date %}{{ s.started | short_date }}{% else %}{{ s.started | clock }}{% endif %}</div>
+  <div class="srow-main">
+    <div class="srow-head">
+      <a class="srow-title" href="/sessions/{{ s.id }}">{{ s.title }}</a>
+    </div>
+    {% if s.snippet %}<p class="snippet">{{ s.snippet | marked }}</p>{% endif %}
+    <div class="srow-meta">
+      {% for p in s.projects %}{{ project_chip(p) }}{% endfor %}
+      {% for c in s.categories[:2] %}{{ category_tag(c) }}{% endfor %}
+      {% if s.n_commits %}<span class="count" title="{{ plural(s.n_commits, 'commit') }}"><svg class="i" aria-hidden="true"><use href="#i-commits"/></svg>{{ s.n_commits }}</span>{% endif %}
+      {% if s.n_decisions %}<span class="count" title="{{ plural(s.n_decisions, 'decision') }}"><svg class="i" aria-hidden="true"><use href="#i-decisions"/></svg>{{ s.n_decisions }}</span>{% endif %}
+      {% if s.n_open %}<span class="count count-open" title="{{ plural(s.n_open, 'open follow-up') }}"><svg class="i" aria-hidden="true"><use href="#i-followups"/></svg>{{ s.n_open }}</span>{% endif %}
+      {% if s.body %}<button type="button" class="linkish summary-toggle" aria-expanded="false" aria-controls="sum-{{ s.id }}">Summary</button>{% endif %}
+    </div>
+    {% if s.body %}
+    <div class="srow-summary" id="sum-{{ s.id }}" hidden>
+      <p>{{ s.body | inline }}</p>
+      {% if s.outcome %}<p class="outcome"><strong>Outcome.</strong> {{ s.outcome | inline }}</p>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</li>
+{% endmacro %}
+
+{% macro day_list(days) %}
+<div class="days">
+{% for g in days %}
+  <section class="day">
+    <h3 class="day-rail">
+      {% if g.date %}
+      <span class="day-num">{{ g.date.day }}</span>
+      <span class="day-words"><span>{{ g.date.strftime("%a") }}</span><span>{{ g.date.strftime("%b") }}{% if g.date.year != g.date.today().year %} {{ g.date.year }}{% endif %}</span></span>
+      {% else %}<span class="day-words">Unknown</span>{% endif %}
+      <span class="sr-only">{{ g.label }}</span>
+    </h3>
+    <ul class="srows">
+      {% for s in g.sessions %}{{ session_row(s) }}{% endfor %}
+    </ul>
+  </section>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro pending_list(pending, limit=6) %}
+{% if pending %}
+<section class="pending" aria-labelledby="pending-h">
+  <h3 id="pending-h" class="pending-h">Not summarized yet <span class="muted">· summaries are written after 2 hours idle</span></h3>
+  <ul class="prows">
+    {% for p in pending[:limit] %}
+    <li>
+      <span class="dot {{ 'live' if p.active else '' }}" title="{{ 'Active in the last 2 hours' if p.active else 'Waiting for the background summary' }}"></span>
+      <a href="/sessions/{{ p.id }}">{{ p.title }}</a>
+      <span class="prow-meta">{% if p.project %}{{ project_chip(p.project) }}{% endif %}<span class="muted">{{ p.last | relative }}</span>{% if p.failed %}<span class="warn-text">summary failed</span>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if pending | length > limit %}<p class="muted small">and {{ pending | length - limit }} more</p>{% endif %}
+</section>
+{% endif %}
+{% endmacro %}
+
+{% macro followup_item(f, show_project=False, show_session=True) %}
+<li class="fu" data-id="{{ f.id }}" data-status="{{ f.status }}">
+  <div class="fu-body">
+    <p class="fu-text">{{ f.text | inline }}</p>
+    <p class="fu-meta">
+      {% if show_project and f.project %}{{ project_chip(f.project) }}{% endif %}
+      {% if show_session %}<a href="/sessions/{{ f.session_id }}" class="muted-link">{{ f.session_title or "Session" }}</a>{% endif %}
+      <span class="muted" title="{{ f.created_at }}">{{ f.created | relative }}</span>
+      {% if f.status != 'open' %}
+      <span class="state state-{{ f.status }}">{{ 'Done' if f.status == 'done' else 'Dropped' }}{% if f.resolved %} {{ f.resolved | relative }}{% endif %}</span>
+      {% if f.resolved_by_session %}<a class="muted-link" href="/sessions/{{ f.resolved_by_session }}">in “{{ f.resolved_title or 'a later session' }}”</a>{% endif %}
+      {% endif %}
+    </p>
+  </div>
+  <div class="fu-actions">
+    {% if f.status == 'open' %}
+    <button type="button" class="btn btn-sm" data-fu-action="done"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Done</button>
+    <button type="button" class="btn btn-sm btn-quiet" data-fu-action="dropped"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>Drop</button>
+    {% else %}
+    <button type="button" class="btn btn-sm btn-quiet" data-fu-action="open"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg>Reopen</button>
+    {% endif %}
+  </div>
+</li>
+{% endmacro %}
+
+{% macro bars(act, height=88, label="Sessions") %}
+{% set n = act.bars | length %}
+<figure class="bars" style="--n: {{ n }}; --h: {{ height }}px">
+  <div class="bars-plot" role="img" aria-label="{{ label }} per {{ act.unit }}: {% for b in act.bars %}{{ b.label }} {{ b.n }}{{ ', ' if not loop.last }}{% endfor %}">
+    {% for b in act.bars %}
+    <div class="bar{{ ' bar-today' if b.today }}{{ ' bar-zero' if not b.n }}" style="--v: {{ (b.n / act.max) | round(3) }}" title="{{ b.label }}: {{ plural(b.n, 'session') }}"><span></span></div>
+    {% endfor %}
+  </div>
+  <div class="bars-ticks" aria-hidden="true">{% for b in act.bars %}<span>{{ b.tick }}</span>{% endfor %}</div>
+</figure>
+{% endmacro %}
+
+{% macro spark(act) %}
+<svg class="spark" viewBox="0 0 {{ act.bars | length * 6 }} 20" preserveAspectRatio="none" aria-hidden="true">
+  {% for b in act.bars %}
+  {% set h = 2 + (b.n / act.max * 18) if b.n else 1 %}
+  <rect x="{{ loop.index0 * 6 }}" y="{{ 20 - h }}" width="4" height="{{ h }}" rx="1" class="{{ 'z' if not b.n }}"/>
+  {% endfor %}
+</svg>
+{% endmacro %}
+
+{% macro hbars(rows, key, link_prefix, total=None, cat=False, limit=8) %}
+{% set mx = (rows | map(attribute='n') | max) if rows else 1 %}
+<ul class="hbars">
+  {% for r in rows[:limit] %}
+  <li>
+    <a href="{{ link_prefix }}{{ r[key] | urlencode }}" class="hbar-label">{% if cat %}<span class="swatch" style="--cat: var(--c{{ r[key] | cat_slot }})"></span>{{ r[key] | cat_label }}{% else %}{{ r[key] }}{% endif %}</a>
+    <span class="hbar-track"><span class="hbar-fill" style="--v: {{ (r.n / mx) | round(3) }}{% if cat %}; --fill: var(--c{{ r[key] | cat_slot }}){% endif %}"></span></span>
+    <span class="hbar-n">{{ r.n }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% if rows | length > limit %}<p class="muted small">{{ rows | length - limit }} more</p>{% endif %}
+{% endmacro %}
+
+{% macro empty(title, text) %}
+<div class="empty"><p class="empty-title">{{ title }}</p><p>{{ text }}</p></div>
+{% endmacro %}
