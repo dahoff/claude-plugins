@@ -14,26 +14,28 @@
   </nav>
 </header>
 
-{% macro figure(label, value, d=None, href=None, note=None) %}
+{% macro figure(label, value, href=None, note=None, note2=None) %}
 <div class="fig">
   <dt>{{ label }}</dt>
-  <dd>
-    {% if href %}<a href="{{ href }}">{{ value }}</a>{% else %}{{ value }}{% endif %}
-    {% if d is not none and d != 0 %}<span class="delta {{ 'up' if d > 0 else 'down' }}" title="Compared with the previous {{ ov.days }} days">{{ '+' if d > 0 }}{{ d }}</span>{% endif %}
-  </dd>
+  <dd>{% if href %}<a href="{{ href }}">{{ value }}</a>{% else %}{{ value }}{% endif %}</dd>
   {% if note %}<p class="fig-note">{{ note }}</p>{% endif %}
+  {% if note2 %}<p class="fig-note">{{ note2 }}</p>{% endif %}
 </div>
 {% endmacro %}
 
 <dl class="figures">
-  {{ figure("Sessions", ov.cur.sessions, delta(ov.cur.sessions, ov.prev.sessions if ov.prev else None), "/sessions?range=" ~ range_key) }}
-  {{ figure("Commits", ov.cur.commits, delta(ov.cur.commits, ov.prev.commits if ov.prev else None), "/commits") }}
-  {{ figure("Decisions", ov.cur.decisions, delta(ov.cur.decisions, ov.prev.decisions if ov.prev else None), "/decisions") }}
-  {{ figure("Projects", ov.cur.projects, delta(ov.cur.projects, ov.prev.projects if ov.prev else None), "/projects") }}
-  {{ figure("Open follow-ups", open_followups_total, None, "/followups", ov.followups_opened ~ " new, " ~ ov.followups_closed ~ " closed in this range") }}
+  {{ figure("Sessions", ov.cur.sessions, "/sessions?range=" ~ range_key, "Conversations started") }}
+  {{ figure("Commits", ov.cur.commits, "/commits", "Made during those sessions") }}
+  {{ figure("Decisions", ov.cur.decisions, "/decisions", "Recorded in their summaries") }}
+  {{ figure("Projects", ov.cur.projects, "/projects", "Worked on in those sessions") }}
+  {{ figure("Open follow-ups", open_followups_total, "/followups", "Waiting, across all time", ov.followups_opened ~ " new, " ~ ov.followups_closed ~ " closed in this range") }}
 </dl>
 
-<section class="panel-flat" aria-label="Activity">
+<section class="panel-flat" aria-labelledby="act-h">
+  <div class="section-head">
+    <h2 id="act-h">Sessions per {{ ov.activity.unit }}</h2>
+    <span class="muted small">{{ plural(ov.cur.sessions, "session") }}{% if range_key != "all" %} in the last {{ range_labels[range_key] }}{% endif %}</span>
+  </div>
   {{ bars(ov.activity) }}
 </section>
 
@@ -65,12 +67,12 @@
     </section>
 
     <section aria-labelledby="proj-h">
-      <div class="section-head"><h2 id="proj-h">By project</h2></div>
+      <div class="section-head"><h2 id="proj-h">Sessions by project</h2></div>
       {% if ov.by_project %}{{ hbars(ov.by_project, "project", "/projects/") }}{% else %}<p class="muted small">No sessions in this range.</p>{% endif %}
     </section>
 
     <section aria-labelledby="cat-h">
-      <div class="section-head"><h2 id="cat-h">By kind of work</h2></div>
+      <div class="section-head"><h2 id="cat-h">Sessions by kind of work</h2></div>
       {% if ov.by_category %}{{ hbars(ov.by_category, "category", "/sessions?category=", cat=True, limit=10) }}{% else %}<p class="muted small">No sessions in this range.</p>{% endif %}
     </section>
   </aside>

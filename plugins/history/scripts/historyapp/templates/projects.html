@@ -5,7 +5,7 @@
 <header class="page-head">
   <div>
     <h1>Projects</h1>
-    <p class="lede">{{ plural(projects | length, 'project') }}, most recently active first. Bars show sessions per week over the last 12 weeks.</p>
+    <p class="lede">{{ plural(projects | length, 'project') }}, most recently active first. Hover a sparkline bar to see that week's sessions.</p>
   </div>
 </header>
 {% if projects %}
@@ -14,8 +14,8 @@
   <thead>
     <tr>
       <th scope="col">Project</th>
-      <th scope="col" class="col-spark">Last 12 weeks</th>
-      <th scope="col" class="num">Sessions</th>
+      <th scope="col" class="col-spark">Sessions per week, last 12 weeks</th>
+      <th scope="col" class="num">Sessions, all time</th>
       <th scope="col" class="num">Commits</th>
       <th scope="col" class="num">Decisions</th>
       <th scope="col" class="num">Open follow-ups</th>

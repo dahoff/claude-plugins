@@ -74,12 +74,6 @@ def plural(n, one, many=None):
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
-def delta(cur, prev):
-    if prev is None:
-        return None
-    return cur - prev
-
-
 def money(v):
     try:
         return f"${float(v):,.2f}"
@@ -110,6 +104,6 @@ def build_env():
         "cat_label": category_label, "money": money, "compact": compact,
         "day_label": timefmt.day_label,
     })
-    env.globals.update({"plural": plural, "delta": delta, "duration": timefmt.duration,
+    env.globals.update({"plural": plural, "duration": timefmt.duration,
                         "categories": config.CATEGORIES, "range_labels": timefmt.RANGE_LABELS})
     return env

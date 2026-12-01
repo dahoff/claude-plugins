@@ -21,7 +21,7 @@
     <dl class="kv kv-wide">
       <dt>Summarizer</dt><dd>{% if running %}<span class="dot live"></span> Running now{% else %}Idle{% endif %}</dd>
       <dt>Last summary</dt><dd>{{ (last | relative) if last else "never" }}</dd>
-      {% for m in models %}<dt>{{ 'Models' if loop.first else '' }}</dt><dd><code>{{ m.model }}</code> <span class="muted">{{ m.n }}</span></dd>{% endfor %}
+      {% for m in models %}<dt>{{ 'Summarized by' if loop.first else '' }}</dt><dd><code>{{ m.model }}</code> <span class="muted">{{ plural(m.n, 'session') }}</span></dd>{% endfor %}
       <dt>Database</dt><dd class="mono-sm wrap">{{ db_path }}</dd>
       <dt>Transcripts</dt><dd class="mono-sm wrap">{{ projects_root }}</dd>
     </dl>

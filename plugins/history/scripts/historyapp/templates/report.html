@@ -43,7 +43,7 @@
   <header class="report-head">
     <h2>Work from {{ first.strftime("%B ") ~ first.day }} to {{ last.strftime("%B ") ~ last.day ~ last.strftime(", %Y") }}{% if project %} in {{ project }}{% endif %}</h2>
     <p class="report-totals">{{ plural(totals.sessions, 'session') }}, {{ plural(totals.commits, 'commit') }}, {{ plural(totals.decisions, 'decision') }}, {{ plural(totals.followups, 'open follow-up') }}.
-    {% if by_project and not project %}Most time went to {% for name, n in by_project[:3] %}{{ name }} ({{ n }}){{ ', ' if not loop.last and loop.index < 2 }}{{ ' and ' if loop.index == 2 and by_project | length > 2 }}{% endfor %}.{% endif %}</p>
+    {% if by_project and not project %}Most sessions were in {% for name, n in by_project[:3] %}{{ name }} ({{ plural(n, 'session') }}){% if not loop.last %}{{ ' and ' if loop.revindex == 2 else ', ' }}{% endif %}{% endfor %}.{% endif %}</p>
   </header>
   {% if not groups %}
   {{ empty("No sessions in this period", "Pick another period above.") }}

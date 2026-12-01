@@ -17,9 +17,9 @@
     <div class="srow-meta">
       {% for p in s.projects %}{{ project_chip(p) }}{% endfor %}
       {% for c in s.categories[:2] %}{{ category_tag(c) }}{% endfor %}
-      {% if s.n_commits %}<span class="count" title="{{ plural(s.n_commits, 'commit') }}"><svg class="i" aria-hidden="true"><use href="#i-commits"/></svg>{{ s.n_commits }}</span>{% endif %}
-      {% if s.n_decisions %}<span class="count" title="{{ plural(s.n_decisions, 'decision') }}"><svg class="i" aria-hidden="true"><use href="#i-decisions"/></svg>{{ s.n_decisions }}</span>{% endif %}
-      {% if s.n_open %}<span class="count count-open" title="{{ plural(s.n_open, 'open follow-up') }}"><svg class="i" aria-hidden="true"><use href="#i-followups"/></svg>{{ s.n_open }}</span>{% endif %}
+      {% if s.n_commits %}<span class="count"><svg class="i" aria-hidden="true"><use href="#i-commits"/></svg>{{ plural(s.n_commits, 'commit') }}</span>{% endif %}
+      {% if s.n_decisions %}<span class="count"><svg class="i" aria-hidden="true"><use href="#i-decisions"/></svg>{{ plural(s.n_decisions, 'decision') }}</span>{% endif %}
+      {% if s.n_open %}<span class="count count-open"><svg class="i" aria-hidden="true"><use href="#i-followups"/></svg>{{ plural(s.n_open, 'open follow-up') }}</span>{% endif %}
       {% if s.body %}<button type="button" class="linkish summary-toggle" aria-expanded="false" aria-controls="sum-{{ s.id }}">Summary</button>{% endif %}
     </div>
     {% if s.body %}
@@ -96,10 +96,11 @@
 
 {% macro bars(act, height=88, label="Sessions") %}
 {% set n = act.bars | length %}
+{% set unit = label | lower %}
 <figure class="bars" style="--n: {{ n }}; --h: {{ height }}px">
   <div class="bars-plot" role="img" aria-label="{{ label }} per {{ act.unit }}: {% for b in act.bars %}{{ b.label }} {{ b.n }}{{ ', ' if not loop.last }}{% endfor %}">
     {% for b in act.bars %}
-    <div class="bar{{ ' bar-today' if b.today }}{{ ' bar-zero' if not b.n }}" style="--v: {{ (b.n / act.max) | round(3) }}" title="{{ b.label }}: {{ plural(b.n, 'session') }}"><span></span></div>
+    <div class="bar{{ ' bar-today' if b.today }}{{ ' bar-zero' if not b.n }}" style="--v: {{ (b.n / act.max) | round(3) }}" title="{{ b.label }}: {{ plural(b.n, unit[:-1] if unit.endswith('s') else unit) }}">{% if b.n %}<em>{{ b.n }}</em>{% endif %}<span></span></div>
     {% endfor %}
   </div>
   <div class="bars-ticks" aria-hidden="true">{% for b in act.bars %}<span>{{ b.tick }}</span>{% endfor %}</div>
@@ -107,10 +108,10 @@
 {% endmacro %}
 
 {% macro spark(act) %}
-<svg class="spark" viewBox="0 0 {{ act.bars | length * 6 }} 20" preserveAspectRatio="none" aria-hidden="true">
+<svg class="spark" viewBox="0 0 {{ act.bars | length * 6 }} 20" preserveAspectRatio="none" role="img" aria-label="Sessions per week: {% for b in act.bars %}{{ b.label }} {{ b.n }}{{ ', ' if not loop.last }}{% endfor %}">
   {% for b in act.bars %}
   {% set h = 2 + (b.n / act.max * 18) if b.n else 1 %}
-  <rect x="{{ loop.index0 * 6 }}" y="{{ 20 - h }}" width="4" height="{{ h }}" rx="1" class="{{ 'z' if not b.n }}"/>
+  <rect x="{{ loop.index0 * 6 }}" y="{{ 20 - h }}" width="4" height="{{ h }}" rx="1" class="{{ 'z' if not b.n }}"><title>{{ b.label }}: {{ plural(b.n, 'session') }}</title></rect>
   {% endfor %}
 </svg>
 {% endmacro %}
@@ -122,7 +123,7 @@
   <li>
     <a href="{{ link_prefix }}{{ r[key] | urlencode }}" class="hbar-label">{% if cat %}<span class="swatch" style="--cat: var(--c{{ r[key] | cat_slot }})"></span>{{ r[key] | cat_label }}{% else %}{{ r[key] }}{% endif %}</a>
     <span class="hbar-track"><span class="hbar-fill" style="--v: {{ (r.n / mx) | round(3) }}{% if cat %}; --fill: var(--c{{ r[key] | cat_slot }}){% endif %}"></span></span>
-    <span class="hbar-n">{{ r.n }}</span>
+    <span class="hbar-n" title="{{ plural(r.n, 'session') }}">{{ r.n }}</span>
   </li>
   {% endfor %}
 </ul>

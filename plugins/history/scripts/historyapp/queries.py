@@ -142,9 +142,6 @@ def overview(conn, range_key):
         first = timefmt.parse_iso(row).date() if row else last
     days = (last - first).days + 1
     cur = _period_counts(conn, first, last)
-    prev = None
-    if range_key != "all":
-        prev = _period_counts(conn, first - timedelta(days=days), first - timedelta(days=1))
     where, args = _where(None, None, first, last)
     w = " and ".join(where)
     starts = [timefmt.parse_iso(r[0]) for r in conn.execute(
@@ -161,7 +158,7 @@ def overview(conn, range_key):
     closed = conn.execute("select count(*) from followups where status != 'open' and "
                           "resolved_at >= ? and resolved_at < ?", (lo, hi)).fetchone()[0]
     return {
-        "first": first, "last": last, "days": days, "cur": cur, "prev": prev,
+        "first": first, "last": last, "days": days, "cur": cur,
         "activity": activity(starts, first, last),
         "by_project": [dict(r) for r in by_project],
         "by_category": [dict(r) for r in by_category],
@@ -178,7 +175,8 @@ def activity(starts, first, last, max_bars=45):
         for i in range(days):
             d = first + timedelta(days=i)
             bars.append({"label": d.strftime("%a %b ") + str(d.day), "n": counts.get(d, 0),
-                         "tick": d.strftime("%a")[0] if days <= 14 else (str(d.day) if d.weekday() == 0 else ""),
+                         "tick": (d.strftime("%a ") + str(d.day) if days <= 14
+                                 else d.strftime("%b ") + str(d.day) if d.weekday() == 0 else ""),
                          "today": d == timefmt.today()})
         return {"unit": "day", "bars": bars, "max": max([b["n"] for b in bars] + [1])}
     start = first - timedelta(days=first.weekday())

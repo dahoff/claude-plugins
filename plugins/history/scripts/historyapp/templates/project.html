@@ -17,13 +17,17 @@
 </header>
 
 <dl class="figures figures-4">
-  <div class="fig"><dt>Sessions</dt><dd><a href="#sessions">{{ p.n_sessions }}</a></dd></div>
-  <div class="fig"><dt>Commits</dt><dd><a href="#commits">{{ p.commits | length }}</a></dd></div>
-  <div class="fig"><dt>Decisions</dt><dd><a href="#decisions">{{ p.decisions | length }}</a></dd></div>
-  <div class="fig"><dt>Open follow-ups</dt><dd><a href="#followups">{{ p.open_followups }}</a></dd></div>
+  <div class="fig"><dt>Sessions</dt><dd><a href="#sessions">{{ p.n_sessions }}</a></dd><p class="fig-note">Summarized, all time</p></div>
+  <div class="fig"><dt>Commits</dt><dd><a href="#commits">{{ p.commits | length }}</a></dd><p class="fig-note">Made during those sessions</p></div>
+  <div class="fig"><dt>Decisions</dt><dd><a href="#decisions">{{ p.decisions | length }}</a></dd><p class="fig-note">Recorded in their summaries</p></div>
+  <div class="fig"><dt>Open follow-ups</dt><dd><a href="#followups">{{ p.open_followups }}</a></dd><p class="fig-note">Not yet done or dropped</p></div>
 </dl>
 
-<section class="panel-flat" aria-label="Sessions per week">
+<section class="panel-flat" aria-labelledby="act-h">
+  <div class="section-head">
+    <h2 id="act-h">Sessions per week</h2>
+    <span class="muted small">Last 12 weeks</span>
+  </div>
   {{ bars(p.activity, height=64) }}
 </section>
 

@@ -205,15 +205,14 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .fig dd a { color: var(--ink); }
 .fig dd a:hover { color: var(--accent); text-decoration: none; }
 .fig-note { font-size: .78rem; color: var(--ink-3); margin-top: 2px; }
-.delta { font-size: .78rem; font-weight: 500; letter-spacing: 0; padding: 0 6px; border-radius: 9px; line-height: 18px; }
-.delta.up { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
-.delta.down { color: var(--ink-3); background: var(--surface-2); }
 
 /* ---------------------------------------------------------------- activity bars */
 .panel-flat { margin-bottom: 30px; }
 .bars { margin: 0; }
 .bars-plot { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; height: var(--h); align-items: end; border-bottom: 1px solid var(--line); }
-.bar { height: 100%; display: flex; align-items: flex-end; }
+.bar { height: 100%; display: flex; align-items: flex-end; position: relative; }
+.bar em { position: absolute; left: -4px; right: -4px; bottom: calc(var(--v) * 100% + 3px); text-align: center; font-style: normal; font-size: .7rem; color: var(--ink-2); font-variant-numeric: tabular-nums; line-height: 1; }
+.bars:has(.bar em) { margin-top: 16px; }
 .bar span { display: block; width: 100%; max-width: 34px; margin: 0 auto; height: max(calc(var(--v) * 100%), 3px); background: var(--accent); opacity: .78; border-radius: 3px 3px 0 0; transition: opacity .12s; }
 .bar:hover span { opacity: 1; }
 .bar-zero span { background: var(--line); opacity: 1; height: 3px; }
@@ -316,7 +315,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .projects-table td, .projects-table th { vertical-align: middle; }
 .open-n { color: var(--amber); font-weight: 500; }
-.sha { font-size: .8rem; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; cursor: copy; color: var(--ink-2); }
+.sha { white-space: nowrap; font-size: .8rem; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; cursor: copy; color: var(--ink-2); }
 .sha:hover { color: var(--accent); }
 
 /* tabs */

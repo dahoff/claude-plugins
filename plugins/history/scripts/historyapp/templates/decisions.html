@@ -5,7 +5,7 @@
 <header class="page-head">
   <div>
     <h1>Decisions</h1>
-    <p class="lede">What was decided in each session, and why. {{ plural(count, 'decision') }}{% if count == 200 %} (newest 200){% endif %}.</p>
+    <p class="lede">What was decided in each session, and why. {% if count == 200 %}Showing the newest 200; search to find older ones.{% else %}{{ plural(count, 'decision') }}.{% endif %}</p>
   </div>
 </header>
 <form class="filters" method="get">
