@@ -232,7 +232,8 @@ def followups_page(request):
                                          include_older=include_older)
         projects = queries.followup_projects(conn)
         counts = {r[0]: r[1] for r in conn.execute(
-            "select status, count(*) from followups group by 1")}
+            "select status, count(*) from followups where ? is null or project = ? group by 1",
+            (project, project))}
     return page(request, "followups.html", nav="followups", rows=rows,
                 groups=queries.group_followups(rows), hidden=hidden, status=status,
                 project=project, include_older=include_older, projects=projects, counts=counts)

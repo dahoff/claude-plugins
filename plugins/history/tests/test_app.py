@@ -3,6 +3,7 @@ they are looked for on sys.path and in ~/.claude/history/app-lib."""
 
 import json
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -198,6 +199,12 @@ class AppTest(ConversationTest):
         self.assertIn(f"/sessions/{PENDING}", html)
         self.assertIn("Not summarized yet", self.get(f"/sessions/{PENDING}"))
         self.assertIn(f"/sessions/{PENDING}", self.get("/sessions?q=login"))
+
+    def test_followup_counts_follow_project_filter(self):
+        all_counts = re.findall(r'class="seg-n">(\d+)<', self.get("/followups"))
+        self.assertEqual(all_counts[0], "1")
+        other = re.findall(r'class="seg-n">(\d+)<', self.get("/followups?project=elsewhere"))
+        self.assertEqual(other, ["0", "0", "0", "0"])
 
     def test_project_404(self):
         self.get("/projects/nope", 404)
