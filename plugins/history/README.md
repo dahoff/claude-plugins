@@ -14,7 +14,7 @@ A searchable history of your Claude Code sessions. Each interactive session is s
 /plugin install history@dahoff
 ```
 
-Start a new session. Its start hook installs the CLI at `~/.claude/history/bin/cc-history` and begins indexing your existing transcripts in the background. The first sweep has no cap and covers every transcript idle for 2 hours or more. It resumes at the next session start if it's interrupted. After that, background sweeps handle at most 10 transcripts each. Check progress with `~/.claude/history/bin/cc-history stats`.
+Start a new session. Its start hook installs the CLI at `~/.claude/history/bin/cc-history` (and says so the first time) and begins indexing your existing transcripts in the background. The first sweep has no cap and covers every transcript idle for 2 hours or more. It resumes at the next session start if it's interrupted. After that, background sweeps handle at most 10 transcripts each. Check progress with `~/.claude/history/bin/cc-history stats`.
 
 To also force sessions that aren't idle yet, run `~/.claude/history/bin/cc-history sweep --backfill`. A manual sweep waits for any running sweep to finish first.
 

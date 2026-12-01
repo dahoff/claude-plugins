@@ -196,8 +196,34 @@ class SweepTest(TempEnvCase):
         self.assertTrue(config.bin_link().is_symlink())
         self.assertFalse(old.is_symlink())
 
-    def test_hook_cli_silent_and_zero_on_bad_input(self):
+    def test_hook_reports_install_once(self):
+        os.environ["PATH"] = "/usr/bin"
+        msg = sweep.hook("SessionStart", {"session_id": "x", "source": "startup"}, spawn=False)
+        self.assertIn(f"cc-history installed to {config.bin_link()}", msg)
+        self.assertIn("to your PATH", msg)
+        self.assertIsNone(sweep.hook("SessionStart", {"session_id": "x", "source": "startup"},
+                                     spawn=False))
+
+    def test_hook_install_message_skips_path_hint_when_on_path(self):
+        os.environ["PATH"] = str(config.bin_link().parent) + os.pathsep + "/usr/bin"
+        msg = sweep.hook("SessionStart", {"session_id": "x", "source": "startup"}, spawn=False)
+        self.assertNotIn("PATH", msg)
+
+    def test_hook_silent_when_retargeting_existing_link(self):
+        link = config.bin_link()
+        link.parent.mkdir(parents=True)
+        link.symlink_to("/old/version/history.py")
+        self.assertIsNone(sweep.hook("SessionStart", {"session_id": "x", "source": "startup"},
+                                     spawn=False))
+        self.assertEqual(os.readlink(link), str(sweep.HISTORY_PY))
+
+    def test_hook_cli_zero_on_bad_input_and_shows_install_message_once(self):
         env = dict(os.environ, CLAUDE_HISTORY_SUMMARIZER="")
-        proc = subprocess.run([sys.executable, str(SCRIPTS / "history.py"), "hook", "SessionStart"],
-                              input="not json", capture_output=True, text=True, env=env, timeout=20)
-        self.assertEqual((proc.returncode, proc.stdout), (0, ""))
+        cmd = [sys.executable, str(SCRIPTS / "history.py"), "hook", "SessionStart"]
+        first = subprocess.run(cmd, input="not json", capture_output=True, text=True, env=env,
+                               timeout=20)
+        self.assertEqual(first.returncode, 0)
+        self.assertIn("cc-history installed to", json.loads(first.stdout)["systemMessage"])
+        again = subprocess.run(cmd, input="not json", capture_output=True, text=True, env=env,
+                               timeout=20)
+        self.assertEqual((again.returncode, again.stdout), (0, ""))

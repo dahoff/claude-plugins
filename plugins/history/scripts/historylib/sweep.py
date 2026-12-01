@@ -149,20 +149,38 @@ def sweep(limit=config.SWEEP_LIMIT, backfill: bool = False, verbose: bool = Fals
         lock.close()
 
 
-def _refresh_bin_link():
+def _refresh_bin_link() -> bool:
+    """Point bin/cc-history at this copy of history.py. True if it didn't exist before."""
     link = config.bin_link()
+    created = not link.is_symlink()
     link.parent.mkdir(parents=True, exist_ok=True)
     for name in config.OLD_BIN_NAMES:
         old = link.parent / name
         if old.is_symlink():
             old.unlink()
     if link.is_symlink() and os.readlink(link) == str(HISTORY_PY):
-        return
+        return False
     tmp = link.with_name(link.name + ".tmp")
     if tmp.is_symlink() or tmp.exists():
         tmp.unlink()
     tmp.symlink_to(HISTORY_PY)
     os.replace(tmp, link)
+    return created
+
+
+def _installed_message() -> str:
+    link = config.bin_link()
+    home = str(Path.home())
+
+    def short(p: Path) -> str:
+        s = str(p)
+        return "~" + s[len(home):] if s == home or s.startswith(home + os.sep) else s
+
+    msg = f"cc-history installed to {short(link)}."
+    path_dirs = [os.path.realpath(d) for d in os.environ.get("PATH", "").split(os.pathsep) if d]
+    if os.path.realpath(link.parent) not in path_dirs:
+        msg += f" Add {short(link.parent)} to your PATH to run it as cc-history."
+    return msg
 
 
 def _spawn_sweep():
@@ -171,9 +189,11 @@ def _spawn_sweep():
                      stderr=subprocess.DEVNULL, cwd=config.data_dir())
 
 
-def hook(event: str, payload: dict, spawn: bool = True):
+def hook(event: str, payload: dict, spawn: bool = True) -> str | None:
+    """Run a hook event. Returns a message to show the user, if any."""
     if config.is_summarizer():
-        return
+        return None
+    message = None
     try:
         sid = payload.get("session_id") if isinstance(payload, dict) else None
         if event == "SessionEnd" and sid:
@@ -181,7 +201,8 @@ def hook(event: str, payload: dict, spawn: bool = True):
         elif event == "SessionStart":
             if sid and payload.get("source") == "resume":
                 db.clear_ended(db.connect(timeout=HOOK_DB_TIMEOUT), sid)
-            _refresh_bin_link()
+            if _refresh_bin_link():
+                message = _installed_message()
     except Exception as e:
         log(f"hook {event} error: {e!r}")
     if spawn:
@@ -189,3 +210,4 @@ def hook(event: str, payload: dict, spawn: bool = True):
             _spawn_sweep()
         except Exception as e:
             log(f"spawn error: {e!r}")
+    return message

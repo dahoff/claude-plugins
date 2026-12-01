@@ -20,9 +20,12 @@ def cmd_hook(args):
     except Exception:
         payload = {}
     try:
-        sweep.hook(args.event, payload)
+        message = sweep.hook(args.event, payload)
     except Exception:
-        pass
+        message = None
+    if message:
+        # JSON systemMessage is shown to the user; plain stdout would go to Claude instead.
+        print(json.dumps({"systemMessage": message}))
     return 0
 
 

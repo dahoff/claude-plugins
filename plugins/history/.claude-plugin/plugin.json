@@ -1,6 +1,6 @@
 {
   "name": "history",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Keep a searchable history of your Claude Code sessions: one-line titles, short summaries, decisions and follow-ups, summarized in the background and stored in SQLite, with an optional web app to browse them.",
   "author": {
     "name": "dahoff"
